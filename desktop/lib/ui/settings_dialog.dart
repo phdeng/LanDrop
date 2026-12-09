@@ -21,18 +21,34 @@ class SettingsWorkspace extends StatefulWidget {
 
 class _SettingsWorkspaceState extends State<SettingsWorkspace> {
   late final TextEditingController _nameController;
+  final FocusNode _nameFocusNode = FocusNode();
+  late String _lastSyncedName;
 
   @override
   void initState() {
     super.initState();
-    _nameController =
-        TextEditingController(text: widget.controller.identity.name);
+    _lastSyncedName = widget.controller.identity.name;
+    _nameController = TextEditingController(text: _lastSyncedName);
+    widget.controller.addListener(_syncDeviceNameIfNeeded);
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncDeviceNameIfNeeded);
+    _nameFocusNode.dispose();
     _nameController.dispose();
     super.dispose();
+  }
+
+  /// 等待 controller.init() 异步加载完本地配置后，自动将真实本机名称同步到输入框。
+  void _syncDeviceNameIfNeeded() {
+    final latest = widget.controller.identity.name;
+    if (latest == _lastSyncedName) return;
+    final prev = _lastSyncedName;
+    _lastSyncedName = latest;
+    if (!_nameFocusNode.hasFocus || _nameController.text == prev) {
+      _nameController.text = latest;
+    }
   }
 
   @override
@@ -79,6 +95,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                           Expanded(
                             child: TextField(
                               controller: _nameController,
+                              focusNode: _nameFocusNode,
                               maxLength: 40,
                               style: const TextStyle(fontSize: 13),
                               decoration: InputDecoration(
