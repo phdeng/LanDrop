@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../constants.dart';
 import '../models/models.dart';
+import 'electron_migrator.dart';
 
 /// 桌面端配置与历史持久化（1:1 覆盖 Electron Settings / MessageStore / ContentHistoryStore）。
 class DesktopStorage {
@@ -23,6 +24,7 @@ class DesktopStorage {
   static const _keyViewModes = 'landrop_desktop_view_modes';
   static const _keyMessages = 'landrop_desktop_messages_v1';
   static const _keyFileHistory = 'landrop_desktop_file_history_v1';
+  static const _keyElectronMigratedV1 = 'landrop_desktop_electron_migrated_v1';
 
   static const int _maxMessages = 200;
   static const int _maxFileHistory = 400;
@@ -31,8 +33,9 @@ class DesktopStorage {
   SharedPreferences? _prefs;
   String? _defaultDownloadDir;
 
-  Future<void> init() async {
+  Future<void> init({String? electronSourceDirOverride}) async {
     _prefs = await SharedPreferences.getInstance();
+    await _migrateFromElectronIfNeeded(overrideDir: electronSourceDirOverride);
     if (_prefs!.getString(_keyDeviceId) == null) {
       await _prefs!.setString(_keyDeviceId, _uuid.v4());
     }
@@ -45,6 +48,72 @@ class DesktopStorage {
       );
     }
     _defaultDownloadDir = await _resolveDefaultDownloadDir();
+  }
+
+  /// 首次运行自动继承原 Electron 桌面端数据（只读无损、幂等合并）。
+  Future<void> _migrateFromElectronIfNeeded({String? overrideDir}) async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    if (prefs.getBool(_keyElectronMigratedV1) == true) return;
+
+    final snapshot = ElectronMigrator.detectAndRead(overrideDir: overrideDir);
+    if (snapshot == null) {
+      await prefs.setBool(_keyElectronMigratedV1, true);
+      return;
+    }
+
+    if (snapshot.deviceId != null) {
+      await prefs.setString(_keyDeviceId, snapshot.deviceId!);
+    }
+    if (snapshot.deviceName != null) {
+      await prefs.setString(_keyDeviceName, snapshot.deviceName!);
+    }
+    if (snapshot.downloadDir != null) {
+      await prefs.setString(_keyDownloadDir, snapshot.downloadDir!);
+    }
+    if (snapshot.autoAccept != null && prefs.getBool(_keyAutoAccept) == null) {
+      await prefs.setBool(_keyAutoAccept, snapshot.autoAccept!);
+    }
+    if (snapshot.openAtLogin != null && prefs.getBool(_keyOpenAtLogin) == null) {
+      await prefs.setBool(_keyOpenAtLogin, snapshot.openAtLogin!);
+    }
+    if (snapshot.screenshotShortcutEnabled != null &&
+        prefs.getBool(_keyScreenshotShortcut) == null) {
+      await prefs.setBool(
+        _keyScreenshotShortcut,
+        snapshot.screenshotShortcutEnabled!,
+      );
+    }
+    if (snapshot.maxConcurrentTransfers != null &&
+        prefs.getInt(_keyMaxConcurrent) == null) {
+      await prefs.setInt(_keyMaxConcurrent, snapshot.maxConcurrentTransfers!);
+    }
+
+    if (snapshot.messages.isNotEmpty) {
+      final mergedMsgs = ElectronMigrator.mergeMessages(
+        existing: loadMessages(),
+        imported: snapshot.messages,
+        cap: _maxMessages,
+      );
+      await prefs.setString(
+        _keyMessages,
+        jsonEncode(mergedMsgs.map((e) => e.toJson()).toList()),
+      );
+    }
+
+    if (snapshot.fileHistory.isNotEmpty) {
+      final mergedFiles = ElectronMigrator.mergeFileHistory(
+        existing: loadFileHistory(),
+        imported: snapshot.fileHistory,
+        cap: _maxFileHistory,
+      );
+      await prefs.setString(
+        _keyFileHistory,
+        jsonEncode(mergedFiles.map((e) => e.toJson()).toList()),
+      );
+    }
+
+    await prefs.setBool(_keyElectronMigratedV1, true);
   }
 
   Future<String> _resolveDefaultDownloadDir() async {
