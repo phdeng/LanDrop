@@ -321,69 +321,31 @@ class _DesktopShellState extends State<_DesktopShell>
                 Expanded(
                   child: Column(
                     children: <Widget>[
-                      // 52px 无底线 Unified Toolbar
+                      // 52px 无底线 Unified Toolbar（左右等权 Expanded + 中间固定 216px，绝对居中且永不重叠）
                       DragToMoveArea(
                         child: SizedBox(
+                          width: double.infinity,
                           height: 52,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Stack(
-                              alignment: Alignment.center,
+                            child: Row(
                               children: <Widget>[
-                                Row(
-                                  children: <Widget>[
-                                    Flexible(
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 210,
-                                        ),
-                                        child: Text(
-                                          contextTitle,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppTheme.primaryText(context),
-                                          ),
-                                        ),
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      contextTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppTheme.primaryText(context),
                                       ),
                                     ),
-                                    const Spacer(),
-                                    CircleActionButton(
-                                      icon: Icons.folder_outlined,
-                                      tooltip: s.t('打开接收目录', '開啟接收目錄', 'Open Downloads'),
-                                      onPressed: () =>
-                                          DesktopIntegration.openPath(
-                                        c.downloadDir,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    CircleActionButton(
-                                      icon: isDark
-                                          ? Icons.light_mode_outlined
-                                          : Icons.dark_mode_outlined,
-                                      tooltip: s.t('切换浅色 / 深色模式', '切換淺色 / 深色模式', 'Toggle Light / Dark Mode'),
-                                      onPressed: _cycleThemeMode,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    CircleActionButton(
-                                      icon: Icons.settings_outlined,
-                                      tooltip: s.settings,
-                                      selected: _navIndex == 3,
-                                      onPressed: () {
-                                        setState(() {
-                                          if (_navIndex == 3) {
-                                            _navIndex = _lastContentTab;
-                                          } else {
-                                            _lastContentTab = _navIndex;
-                                            _navIndex = 3;
-                                          }
-                                        });
-                                      },
-                                    ),
-                                  ],
+                                  ),
                                 ),
+                                const SizedBox(width: 12),
                                 SizedBox(
                                   width: 216,
                                   child: LiquidSegmentedControl(
@@ -396,6 +358,46 @@ class _DesktopShellState extends State<_DesktopShell>
                                       });
                                       if (i == 2) c.clearUnread();
                                     },
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: <Widget>[
+                                      CircleActionButton(
+                                        icon: Icons.folder_outlined,
+                                        tooltip: s.t('打开接收目录', '開啟接收目錄', 'Open Downloads'),
+                                        onPressed: () =>
+                                            DesktopIntegration.openPath(
+                                          c.downloadDir,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      CircleActionButton(
+                                        icon: isDark
+                                            ? Icons.light_mode_outlined
+                                            : Icons.dark_mode_outlined,
+                                        tooltip: s.t('切换浅色 / 深色模式', '切換淺色 / 深色模式', 'Toggle Light / Dark Mode'),
+                                        onPressed: _cycleThemeMode,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      CircleActionButton(
+                                        icon: Icons.settings_outlined,
+                                        tooltip: s.settings,
+                                        selected: _navIndex == 3,
+                                        onPressed: () {
+                                          setState(() {
+                                            if (_navIndex == 3) {
+                                              _navIndex = _lastContentTab;
+                                            } else {
+                                              _lastContentTab = _navIndex;
+                                              _navIndex = 3;
+                                            }
+                                          });
+                                        },
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
