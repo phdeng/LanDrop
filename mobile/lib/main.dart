@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/models/models.dart';
 import 'core/protocol/path_safety.dart';
+import 'l10n/app_strings.dart';
 import 'state/landrop_controller.dart';
 import 'ui/app_theme.dart';
 import 'ui/history_screen.dart';
@@ -48,6 +50,13 @@ class _LanDropAppState extends State<LanDropApp> {
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         themeMode: _controller.themeMode,
+        locale: _controller.locale,
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
         themeAnimationDuration: const Duration(milliseconds: 180),
         themeAnimationCurve: Curves.easeOutCubic,
         home: _MainShell(controller: _controller),
@@ -93,11 +102,18 @@ class _MainShellState extends State<_MainShell> {
 
   void _showIncomingTextSnackBar(TextMessageRecord record) {
     if (!mounted) return;
+    final s = context.s;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('收到来自 ${record.peerName} 的文本：${record.text}'),
+        content: Text(
+          s.t(
+            '收到来自 ${record.peerName} 的文本：${record.text}',
+            '收到來自 ${record.peerName} 的文字：${record.text}',
+            'Text from ${record.peerName}: ${record.text}',
+          ),
+        ),
         action: SnackBarAction(
-          label: '复制',
+          label: s.copy,
           onPressed: () {
             Clipboard.setData(ClipboardData(text: record.text));
           },
@@ -148,15 +164,22 @@ class _MainShellState extends State<_MainShell> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      '来自 ${offer.senderName}',
+                      ctx.s.t(
+                        '来自 ${offer.senderName}',
+                        '來自 ${offer.senderName}',
+                        'From ${offer.senderName}',
+                      ),
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
-                      '${offer.files.length} 个文件 · ${formatBytes(offer.totalSize)}'
-                      '${offer.viaLdx ? ' · LDX' : ''}',
+                      ctx.s.t(
+                        '${offer.files.length} 个文件 · ${formatBytes(offer.totalSize)}${offer.viaLdx ? ' · LDX' : ''}',
+                        '${offer.files.length} 個檔案 · ${formatBytes(offer.totalSize)}${offer.viaLdx ? ' · LDX' : ''}',
+                        '${offer.files.length} file(s) · ${formatBytes(offer.totalSize)}${offer.viaLdx ? ' · LDX' : ''}',
+                      ),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
@@ -224,7 +247,7 @@ class _MainShellState extends State<_MainShell> {
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('拒绝'),
+              child: Text(ctx.s.t('拒绝', '拒絕', 'Decline')),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
@@ -234,7 +257,7 @@ class _MainShellState extends State<_MainShell> {
                 ),
               ),
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('接收'),
+              child: Text(ctx.s.t('接收', '接收', 'Accept')),
             ),
           ],
         ),
@@ -335,21 +358,21 @@ class _FloatingNavBar extends StatelessWidget {
                       _NavItem(
                         icon: Icons.devices_outlined,
                         activeIcon: Icons.devices_rounded,
-                        label: '设备',
+                        label: context.s.t('设备', '裝置', 'Devices'),
                         selected: selectedIndex == 0,
                         onTap: () => onSelected(0),
                       ),
                       _NavItem(
                         icon: Icons.history_outlined,
                         activeIcon: Icons.history_rounded,
-                        label: '历史',
+                        label: context.s.t('历史', '歷史', 'History'),
                         selected: selectedIndex == 1,
                         onTap: () => onSelected(1),
                       ),
                       _NavItem(
                         icon: Icons.settings_outlined,
                         activeIcon: Icons.settings_rounded,
-                        label: '设置',
+                        label: context.s.settings,
                         selected: selectedIndex == 2,
                         onTap: () => onSelected(2),
                       ),

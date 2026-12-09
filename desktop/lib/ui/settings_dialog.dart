@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../core/constants.dart';
 import '../core/desktop/desktop_integration.dart';
+import '../l10n/app_strings.dart';
 import '../state/desktop_controller.dart';
 import 'app_theme.dart';
 
@@ -40,11 +41,12 @@ class _SettingsDialogState extends State<SettingsDialog> {
       animation: widget.controller,
       builder: (_, __) {
         final c = widget.controller;
+        final s = context.s;
         final shortcutHint = Platform.isMacOS ? 'Cmd + Shift + X' : 'Ctrl + Shift + X';
 
         return Dialog(
           child: SizedBox(
-            width: 520,
+            width: 540,
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -53,20 +55,24 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      const Column(
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            '设置',
-                            style: TextStyle(
+                            s.settings,
+                            style: const TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
-                            '本机身份、外观主题与桌面系统集成',
-                            style: TextStyle(fontSize: 12.5, color: Colors.grey),
+                            s.t(
+                              '本机身份、外观主题、界面语言与桌面系统集成',
+                              '本機身份、外觀主題、介面語言與桌面系統整合',
+                              'Device identity, appearance, language & desktop integration',
+                            ),
+                            style: const TextStyle(fontSize: 12.5, color: Colors.grey),
                           ),
                         ],
                       ),
@@ -78,9 +84,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  const Text(
-                    '本机名称',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  Text(
+                    s.t('本机名称', '本機名稱', 'Device Name'),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 6),
                   Row(
@@ -104,22 +110,30 @@ class _SettingsDialogState extends State<SettingsDialog> {
                           await c.updateDeviceName(_nameController.text);
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('本机名称已更新并广播')),
+                              SnackBar(
+                                content: Text(
+                                  s.t(
+                                    '本机名称已更新并广播',
+                                    '本機名稱已更新並廣播',
+                                    'Device name updated and announced',
+                                  ),
+                                ),
+                              ),
                             );
                           }
                         },
-                        child: const Text('保存'),
+                        child: Text(s.save),
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    '外观主题',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  Text(
+                    s.t('外观主题', '外觀主題', 'Appearance'),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
                   LiquidSegmentedControl(
-                    labels: const <String>['跟随系统', '浅色', '深色'],
+                    labels: <String>[s.followSystem, s.themeLight, s.themeDark],
                     selectedIndex: switch (c.themeMode) {
                       ThemeMode.system => 0,
                       ThemeMode.light => 1,
@@ -134,9 +148,32 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     },
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    '接收目录',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  Text(
+                    s.language,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  LiquidSegmentedControl(
+                    labels: <String>[s.followSystem, '简体中文', '繁體中文', 'English'],
+                    selectedIndex: switch (c.language) {
+                      AppLanguage.system => 0,
+                      AppLanguage.zhHans => 1,
+                      AppLanguage.zhHant => 2,
+                      AppLanguage.en => 3,
+                    },
+                    onChanged: (idx) {
+                      c.setLanguage(switch (idx) {
+                        1 => AppLanguage.zhHans,
+                        2 => AppLanguage.zhHant,
+                        3 => AppLanguage.en,
+                        _ => AppLanguage.system,
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    s.t('接收目录', '接收目錄', 'Download Folder'),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 6),
                   Row(
@@ -155,7 +192,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       TextButton(
                         onPressed: () =>
                             DesktopIntegration.openPath(c.downloadDir),
-                        child: const Text('打开'),
+                        child: Text(s.open),
                       ),
                       OutlinedButton(
                         onPressed: () async {
@@ -165,38 +202,64 @@ class _SettingsDialogState extends State<SettingsDialog> {
                             await c.setDownloadDir(picked);
                           }
                         },
-                        child: const Text('更改'),
+                        child: Text(s.change),
                       ),
                     ],
                   ),
                   const Divider(height: 24),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('自动接收文件与图片'),
-                    subtitle: const Text('收到传输不再弹窗确认，直接保存到接收目录'),
+                    title: Text(
+                      s.t('自动接收文件与图片', '自動接收檔案與圖片', 'Auto-Accept Files & Images'),
+                    ),
+                    subtitle: Text(
+                      s.t(
+                        '收到传输不再弹窗确认，直接保存到接收目录',
+                        '收到傳輸不再彈窗確認，直接儲存到接收目錄',
+                        'Save incoming transfers automatically without confirmation',
+                      ),
+                    ),
                     value: c.autoAccept,
                     onChanged: c.setAutoAccept,
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('开机自动启动'),
-                    subtitle: const Text('登录系统后自动启动，随时接收局域网文件'),
+                    title: Text(s.t('开机自动启动', '開機自動啟動', 'Launch at Startup')),
+                    subtitle: Text(
+                      s.t(
+                        '登录系统后自动启动，随时接收局域网文件',
+                        '登入系統後自動啟動，隨時接收區域網路檔案',
+                        'Start automatically at login to receive LAN files anytime',
+                      ),
+                    ),
                     value: c.openAtLogin,
                     onChanged: c.setOpenAtLogin,
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('全局快捷键截图 ($shortcutHint)'),
-                    subtitle: const Text('按下快捷键立即区域截图并保存到本机'),
+                    title: Text(
+                      s.t(
+                        '全局快捷键截图 ($shortcutHint)',
+                        '全域快捷鍵截圖 ($shortcutHint)',
+                        'Global Screenshot Hotkey ($shortcutHint)',
+                      ),
+                    ),
+                    subtitle: Text(
+                      s.t(
+                        '按下快捷键立即区域截图并保存到本机',
+                        '按下快捷鍵立即區域截圖並儲存到本機',
+                        'Capture a screen region and save locally via shortcut',
+                      ),
+                    ),
                     value: c.screenshotShortcutEnabled,
                     onChanged: c.setScreenshotShortcutEnabled,
                   ),
                   const SizedBox(height: 8),
                   Row(
                     children: <Widget>[
-                      const Text(
-                        '最大并发传输数',
-                        style: TextStyle(
+                      Text(
+                        s.t('最大并发传输数', '最大並發傳輸數', 'Max Concurrent Transfers'),
+                        style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),

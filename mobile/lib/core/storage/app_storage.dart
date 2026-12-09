@@ -15,6 +15,7 @@ class AppStorage {
   static const _keyDeviceName = 'landrop_device_name';
   static const _keyAutoAccept = 'landrop_auto_accept';
   static const _keyThemeMode = 'landrop_theme_mode';
+  static const _keyLanguage = 'landrop_language';
   static const _keyViewModes = 'landrop_history_view_modes';
   static const _keyMessages = 'landrop_messages_v1';
   static const _keyFileHistory = 'landrop_file_history_v1';
@@ -88,6 +89,12 @@ class AppStorage {
 
   Future<void> setThemeMode(String mode) async {
     await _prefs?.setString(_keyThemeMode, mode);
+  }
+
+  String getLanguage() => _prefs?.getString(_keyLanguage) ?? 'system';
+
+  Future<void> setLanguage(String code) async {
+    await _prefs?.setString(_keyLanguage, code);
   }
 
   Map<String, bool> getHistoryGridModes() {

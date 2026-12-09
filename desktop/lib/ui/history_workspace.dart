@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../core/desktop/desktop_integration.dart';
 import '../core/models/models.dart';
 import '../core/protocol/path_safety.dart';
+import '../l10n/app_strings.dart';
 import '../state/desktop_controller.dart';
 import 'app_theme.dart';
 
@@ -20,18 +21,13 @@ class HistoryWorkspace extends StatefulWidget {
 }
 
 class _HistoryWorkspaceState extends State<HistoryWorkspace> {
-  static const List<({String key, String label})> _tabs =
-      <({String key, String label})>[
-    (key: 'texts', label: '消息'),
-    (key: 'files', label: '文件'),
-    (key: 'images', label: '截图 / 图片'),
-  ];
+  static const List<String> _tabKeys = <String>['texts', 'files', 'images'];
 
   int _tabIndex = 2;
   bool _selectionMode = false;
   final Set<String> _selectedIds = <String>{};
 
-  String get _tabKey => _tabs[_tabIndex].key;
+  String get _tabKey => _tabKeys[_tabIndex];
 
   void _switchTab(int index) {
     if (_tabIndex == index) return;
@@ -54,6 +50,7 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.s;
     final controller = widget.controller;
     final messages = controller.messages;
     final allFiles = controller.fileHistory;
@@ -80,7 +77,9 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    _selectionMode ? '已选 ${_selectedIds.length} 项' : '历史记录',
+                    _selectionMode
+                        ? s.t('已选 ${_selectedIds.length} 项', '已選 ${_selectedIds.length} 項', '${_selectedIds.length} Selected')
+                        : s.t('历史记录', '歷史記錄', 'History'),
                     style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
@@ -88,7 +87,11 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '消息 ${messages.length} · 文件 ${docs.length} · 图片 ${images.length}',
+                    s.t(
+                      '消息 ${messages.length} · 文件 ${docs.length} · 图片 ${images.length}',
+                      '訊息 ${messages.length} · 檔案 ${docs.length} · 圖片 ${images.length}',
+                      'Messages ${messages.length} · Files ${docs.length} · Images ${images.length}',
+                    ),
                     style: TextStyle(
                       fontSize: 13,
                       color: AppTheme.mutedText(context),
@@ -113,8 +116,8 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                   child: Text(
                     _selectedIds.length >= currentIds.length &&
                             currentIds.isNotEmpty
-                        ? '取消全选'
-                        : '全选',
+                        ? s.t('取消全选', '取消全選', 'Deselect All')
+                        : s.t('全选', '全選', 'Select All'),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -127,7 +130,9 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                       ? null
                       : () => _deleteIds(context, Set<String>.from(_selectedIds)),
                   icon: const Icon(Icons.delete_outline_rounded, size: 17),
-                  label: Text('删除所选 (${_selectedIds.length})'),
+                  label: Text(
+                    s.t('删除所选 (${_selectedIds.length})', '刪除所選 (${_selectedIds.length})', 'Delete (${_selectedIds.length})'),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 OutlinedButton(
@@ -135,13 +140,17 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                     _selectionMode = false;
                     _selectedIds.clear();
                   }),
-                  child: const Text('完成'),
+                  child: Text(s.t('完成', '完成', 'Done')),
                 ),
               ] else ...<Widget>[
                 SizedBox(
                   width: 300,
                   child: LiquidSegmentedControl(
-                    labels: _tabs.map((t) => t.label).toList(),
+                    labels: <String>[
+                      s.t('消息', '訊息', 'Text'),
+                      s.t('文件', '檔案', 'Files'),
+                      s.t('截图 / 图片', '截圖 / 圖片', 'Images'),
+                    ],
                     selectedIndex: _tabIndex,
                     onChanged: _switchTab,
                   ),
@@ -149,7 +158,7 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                 const SizedBox(width: 10),
                 CircleActionButton(
                   icon: Icons.check_box_outlined,
-                  tooltip: '多选批量删除',
+                  tooltip: s.t('多选批量删除', '多選批次刪除', 'Batch Delete'),
                   onPressed: currentIds.isEmpty
                       ? null
                       : () => setState(() => _selectionMode = true),
@@ -159,7 +168,9 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                   icon: isGrid
                       ? Icons.view_list_rounded
                       : Icons.grid_view_rounded,
-                  tooltip: isGrid ? '切换列表视图' : '切换网格视图',
+                  tooltip: isGrid
+                      ? s.t('切换列表视图', '切換清單檢視', 'Switch to List')
+                      : s.t('切换网格视图', '切換網格檢視', 'Switch to Grid'),
                   onPressed: () => controller.toggleHistoryViewMode(_tabKey),
                 ),
                 const SizedBox(width: 6),
@@ -167,7 +178,7 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                   onPressed: currentIds.isEmpty
                       ? null
                       : () => controller.clearCurrentHistory(_tabKey),
-                  child: const Text('清空当前'),
+                  child: Text(s.t('清空当前', '清空目前', 'Clear Tab')),
                 ),
               ],
             ],
@@ -191,7 +202,9 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
     bool isGrid,
   ) {
     if (items.isEmpty) {
-      return const Center(child: Text('还没有文本消息记录'));
+      return Center(
+        child: Text(context.s.t('还没有文本消息记录', '還沒有文字訊息記錄', 'No text messages yet')),
+      );
     }
     if (isGrid) {
       return GridView.builder(
@@ -216,10 +229,13 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
     TextMessageRecord msg, {
     required bool compact,
   }) {
+    final s = context.s;
     final selected = _selectedIds.contains(msg.id);
     final dirLabel = msg.direction == 'self'
-        ? '本机保存'
-        : (msg.direction == 'sent' ? '发给 ${msg.peerName}' : '来自 ${msg.peerName}');
+        ? s.t('本机保存', '本機儲存', 'Saved Locally')
+        : (msg.direction == 'sent'
+            ? s.t('发给 ${msg.peerName}', '傳給 ${msg.peerName}', 'To ${msg.peerName}')
+            : s.t('来自 ${msg.peerName}', '來自 ${msg.peerName}', 'From ${msg.peerName}'));
 
     return SurfaceCard(
       margin: compact ? EdgeInsets.zero : const EdgeInsets.only(bottom: 10),
@@ -254,24 +270,28 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                 )
               else ...<Widget>[
                 IconButton(
-                  tooltip: '转发到其他设备',
+                  tooltip: s.t('转发到其他设备', '轉發到其他裝置', 'Forward to Device'),
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.forward_to_inbox_rounded, size: 17),
                   onPressed: () => _forwardText(context, msg.text),
                 ),
                 IconButton(
-                  tooltip: '复制',
+                  tooltip: s.copy,
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.copy_rounded, size: 16),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: msg.text));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('已复制到剪贴板')),
+                      SnackBar(
+                        content: Text(
+                          s.t('已复制到剪贴板', '已複製到剪貼簿', 'Copied to clipboard'),
+                        ),
+                      ),
                     );
                   },
                 ),
                 IconButton(
-                  tooltip: '删除',
+                  tooltip: s.delete,
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.delete_outline_rounded, size: 17),
                   onPressed: () => _deleteIds(context, <String>{msg.id}),
@@ -304,7 +324,11 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
     List<FileHistoryRecord> items,
     bool isGrid,
   ) {
-    if (items.isEmpty) return const Center(child: Text('还没有文件记录'));
+    if (items.isEmpty) {
+      return Center(
+        child: Text(context.s.t('还没有文件记录', '還沒有檔案記錄', 'No files yet')),
+      );
+    }
     if (isGrid) {
       return GridView.builder(
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -328,10 +352,13 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
     FileHistoryRecord item, {
     required bool compact,
   }) {
+    final s = context.s;
     final selected = _selectedIds.contains(item.id);
     final dirLabel = item.direction == 'self'
-        ? '本机'
-        : (item.direction == 'sent' ? '发给 ${item.peerName}' : '来自 ${item.peerName}');
+        ? s.localDevice
+        : (item.direction == 'sent'
+            ? s.t('发给 ${item.peerName}', '傳給 ${item.peerName}', 'To ${item.peerName}')
+            : s.t('来自 ${item.peerName}', '來自 ${item.peerName}', 'From ${item.peerName}'));
 
     return SurfaceCard(
       margin: compact ? EdgeInsets.zero : const EdgeInsets.only(bottom: 10),
@@ -398,19 +425,19 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
           ),
           if (!_selectionMode) ...<Widget>[
             IconButton(
-              tooltip: '打开文件',
+              tooltip: s.t('打开文件', '開啟檔案', 'Open File'),
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.open_in_new_rounded, size: 18),
               onPressed: () => DesktopIntegration.openPath(item.filePath),
             ),
             IconButton(
-              tooltip: '转发',
+              tooltip: s.forward,
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.forward_to_inbox_rounded, size: 18),
               onPressed: () => _forwardFile(context, item),
             ),
             IconButton(
-              tooltip: '删除',
+              tooltip: s.delete,
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.delete_outline_rounded, size: 18),
               onPressed: () => _deleteIds(context, <String>{item.id}),
@@ -426,7 +453,11 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
     List<FileHistoryRecord> items,
     bool isGrid,
   ) {
-    if (items.isEmpty) return const Center(child: Text('还没有图片或截图记录'));
+    if (items.isEmpty) {
+      return Center(
+        child: Text(context.s.t('还没有图片或截图记录', '還沒有圖片或截圖記錄', 'No images or screenshots yet')),
+      );
+    }
     if (!isGrid) {
       return ListView.builder(
         itemCount: items.length,
@@ -484,13 +515,13 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                             children: <Widget>[
                               _MiniOverlayBtn(
                                 icon: Icons.forward_to_inbox_rounded,
-                                tooltip: '转发',
+                                tooltip: ctx.s.forward,
                                 onTap: () => _forwardFile(ctx, item),
                               ),
                               const SizedBox(width: 4),
                               _MiniOverlayBtn(
                                 icon: Icons.delete_outline_rounded,
-                                tooltip: '删除',
+                                tooltip: ctx.s.delete,
                                 onTap: () =>
                                     _deleteIds(ctx, <String>{item.id}),
                               ),
@@ -573,13 +604,17 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                         if (ctx.mounted) {
                           ScaffoldMessenger.of(ctx).showSnackBar(
                             SnackBar(
-                              content: Text(ok ? '已复制图片到剪贴板' : '复制失败'),
+                              content: Text(
+                                ok
+                                    ? ctx.s.t('已复制图片到剪贴板', '已複製圖片到剪貼簿', 'Image copied to clipboard')
+                                    : ctx.s.t('复制失败', '複製失敗', 'Copy failed'),
+                              ),
                             ),
                           );
                         }
                       },
                       icon: const Icon(Icons.copy_rounded, size: 16),
-                      label: const Text('复制图片'),
+                      label: Text(ctx.s.t('复制图片', '複製圖片', 'Copy Image')),
                     ),
                     TextButton.icon(
                       onPressed: () {
@@ -587,13 +622,13 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
                         _forwardFile(context, item);
                       },
                       icon: const Icon(Icons.forward_to_inbox_rounded, size: 16),
-                      label: const Text('转发'),
+                      label: Text(ctx.s.forward),
                     ),
                     TextButton.icon(
                       onPressed: () =>
                           DesktopIntegration.openPath(item.filePath),
                       icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                      label: const Text('系统打开'),
+                      label: Text(ctx.s.t('系统打开', '系統開啟', 'Open in OS')),
                     ),
                     IconButton(
                       onPressed: () => Navigator.of(ctx).pop(),
@@ -634,10 +669,15 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
   }
 
   Future<PeerDevice?> _pickForwardPeer(BuildContext context, String title) async {
+    final s = context.s;
     final peers = widget.controller.remotePeers;
     if (peers.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('当前没有其他局域网设备在线')),
+        SnackBar(
+          content: Text(
+            s.t('当前没有其他局域网设备在线', '目前沒有其他區域網路裝置在線', 'No other LAN devices online'),
+          ),
+        ),
       );
       return null;
     }
@@ -665,22 +705,38 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
   }
 
   Future<void> _forwardFile(BuildContext context, FileHistoryRecord item) async {
-    final peer = await _pickForwardPeer(context, '转发 ${item.fileName}');
+    final s = context.s;
+    final peer = await _pickForwardPeer(
+      context,
+      s.t('转发 ${item.fileName}', '轉發 ${item.fileName}', 'Forward ${item.fileName}'),
+    );
     if (peer == null) return;
     final err = await widget.controller.sendPaths(peer, <String>[item.filePath]);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(err ?? '已转发至 ${peer.name}')),
+      SnackBar(
+        content: Text(
+          err ?? s.t('已转发至 ${peer.name}', '已轉發至 ${peer.name}', 'Forwarded to ${peer.name}'),
+        ),
+      ),
     );
   }
 
   Future<void> _forwardText(BuildContext context, String text) async {
-    final peer = await _pickForwardPeer(context, '转发文本');
+    final s = context.s;
+    final peer = await _pickForwardPeer(
+      context,
+      s.t('转发文本', '轉發文字', 'Forward Text'),
+    );
     if (peer == null) return;
     final err = await widget.controller.sendText(peer, text);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(err ?? '已转发文本至 ${peer.name}')),
+      SnackBar(
+        content: Text(
+          err ?? s.t('已转发文本至 ${peer.name}', '已轉發文字至 ${peer.name}', 'Text forwarded to ${peer.name}'),
+        ),
+      ),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/models/models.dart';
 import '../core/protocol/path_safety.dart';
+import '../l10n/app_strings.dart';
 import '../state/landrop_controller.dart';
 import 'app_theme.dart';
 import 'text_input_dialog.dart';
@@ -17,6 +18,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.s;
     final identity = controller.identity;
     final peers = controller.peers;
     final transfers = controller.activeTransfers;
@@ -27,13 +29,13 @@ class HomeScreen extends StatelessWidget {
         actions: <Widget>[
           CircleActionButton(
             icon: Icons.link_rounded,
-            tooltip: '手动输入 IP',
+            tooltip: s.t('手动输入 IP', '手動輸入 IP', 'Connect by IP'),
             onPressed: () => _showManualIpDialog(context),
           ),
           const SizedBox(width: 8),
           CircleActionButton(
             icon: Icons.radar_rounded,
-            tooltip: '扫描局域网设备',
+            tooltip: s.t('扫描局域网设备', '掃描區域網路裝置', 'Scan LAN Devices'),
             loading: controller.isScanning,
             onPressed: () => controller.refreshNetwork(),
           ),
@@ -56,7 +58,7 @@ class HomeScreen extends StatelessWidget {
               child: Row(
                 children: <Widget>[
                   Text(
-                    '局域网设备 (${peers.length})',
+                    '${s.t('局域网设备', '區域網路裝置', 'LAN Devices')} (${peers.length})',
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -74,7 +76,7 @@ class HomeScreen extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          '正在探测网段...',
+                          s.t('正在探测网段...', '正在探測網段...', 'Scanning LAN...'),
                           style: TextStyle(
                             fontSize: 12,
                             color: AppTheme.mutedText(context),
@@ -97,9 +99,10 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildHeroCard(BuildContext context, LocalIdentity identity) {
+    final s = context.s;
     final primaryIp = controller.localIps.isNotEmpty
         ? controller.localIps.first
-        : '未连接局域网 Wi-Fi';
+        : s.t('未连接局域网 Wi-Fi', '未連線區域網路 Wi-Fi', 'Wi-Fi Disconnected');
     final online = controller.localIps.isNotEmpty;
 
     return _LiquidHeroCard(
@@ -111,7 +114,11 @@ class HomeScreen extends StatelessWidget {
           ? () {
               Clipboard.setData(ClipboardData(text: primaryIp));
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('已复制本机 IP：$primaryIp')),
+                SnackBar(
+                  content: Text(
+                    s.t('已复制本机 IP：$primaryIp', '已複製本機 IP：$primaryIp', 'Copied local IP: $primaryIp'),
+                  ),
+                ),
               );
             }
           : null,
@@ -119,18 +126,22 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildTransferCard(BuildContext context, ActiveTransfer task) {
+    final s = context.s;
     final isSend = task.direction == TransferDirection.send;
-    final dirLabel = isSend ? '发送至' : '接收自';
+    final dirLabel = isSend
+        ? s.t('发送至', '傳送至', 'Sending to')
+        : s.t('接收自', '接收自', 'Receiving from');
     final percent = (task.progress * 100).round();
     final statusText = switch (task.status) {
-      TransferStatus.waiting => '等待对方确认...',
+      TransferStatus.waiting => s.t('等待对方确认...', '等待對方確認...', 'Waiting for confirmation...'),
       TransferStatus.transferring =>
         '$percent% · ${formatBytes(task.transferredBytes)} / ${formatBytes(task.totalSize)}',
       TransferStatus.paused =>
-        '已暂停 · $percent% · ${formatBytes(task.transferredBytes)} / ${formatBytes(task.totalSize)}',
-      TransferStatus.completed => '传输完成 · ${formatBytes(task.totalSize)}',
-      TransferStatus.canceled => '已取消',
-      TransferStatus.failed => task.errorMessage ?? '传输失败',
+        '${s.t('已暂停', '已暫停', 'Paused')} · $percent% · ${formatBytes(task.transferredBytes)} / ${formatBytes(task.totalSize)}',
+      TransferStatus.completed =>
+        '${s.t('传输完成', '傳輸完成', 'Completed')} · ${formatBytes(task.totalSize)}',
+      TransferStatus.canceled => s.t('已取消', '已取消', 'Canceled'),
+      TransferStatus.failed => task.errorMessage ?? s.t('传输失败', '傳輸失敗', 'Transfer failed'),
     };
 
     return SurfaceCard(
@@ -192,7 +203,7 @@ class HomeScreen extends StatelessWidget {
                       task.status == TransferStatus.transferring)
                     _MiniRoundButton(
                       icon: Icons.pause_rounded,
-                      tooltip: '暂停',
+                      tooltip: s.t('暂停', '暫停', 'Pause'),
                       onTap: () => controller.pauseTransfer(task.transferId),
                     ),
                   if (isSend &&
@@ -200,7 +211,7 @@ class HomeScreen extends StatelessWidget {
                       task.status == TransferStatus.paused)
                     _MiniRoundButton(
                       icon: Icons.play_arrow_rounded,
-                      tooltip: '继续',
+                      tooltip: s.t('继续', '繼續', 'Resume'),
                       onTap: () => controller.resumeTransfer(task.transferId),
                     ),
                   if (task.status == TransferStatus.waiting ||
@@ -209,13 +220,13 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(width: 6),
                     _MiniRoundButton(
                       icon: Icons.close_rounded,
-                      tooltip: '取消',
+                      tooltip: s.cancel,
                       onTap: () => controller.cancelTransfer(task.transferId),
                     ),
                   ] else
                     _MiniRoundButton(
                       icon: Icons.close_rounded,
-                      tooltip: '关闭',
+                      tooltip: s.close,
                       onTap: () => controller.dismissTransfer(task.transferId),
                     ),
                 ],
@@ -249,13 +260,17 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          const Text(
-            '暂未发现同网段设备',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          Text(
+            context.s.t('暂未发现同网段设备', '暫未發現同網段裝置', 'No Nearby Devices Found'),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
-            '请确认对方与本机连接同一 Wi-Fi 并已打开 LanDrop。\n若所在网络屏蔽广播，可直接手动输入对方 IP。',
+            context.s.t(
+              '请确认对方与本机连接同一 Wi-Fi 并已打开 LanDrop。\n若所在网络屏蔽广播，可直接手动输入对方 IP。',
+              '請確認對方與本機連線同一 Wi-Fi 並已開啟 LanDrop。\n若所在網路封鎖廣播，可直接手動輸入對方 IP。',
+              'Make sure both devices are on the same Wi-Fi with LanDrop open.\nIf broadcast is blocked, add the device by IP manually.',
+            ),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
@@ -274,7 +289,7 @@ class HomeScreen extends StatelessWidget {
             ),
             onPressed: () => _showManualIpDialog(context),
             icon: const Icon(Icons.link_rounded, size: 18),
-            label: const Text('手动添加设备 IP'),
+            label: Text(context.s.t('手动添加设备 IP', '手動新增裝置 IP', 'Add Device by IP')),
           ),
         ],
       ),
@@ -350,7 +365,7 @@ class HomeScreen extends StatelessWidget {
           if (peer.manual) ...<Widget>[
             const SizedBox(width: 4),
             IconButton(
-              tooltip: '移除手动设备',
+              tooltip: context.s.t('移除手动设备', '移除手動裝置', 'Remove Device'),
               visualDensity: VisualDensity.compact,
               icon: Icon(
                 Icons.delete_outline_rounded,
@@ -379,7 +394,7 @@ class HomeScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                '发送到 ${peer.name}',
+                ctx.s.t('发送到 ${peer.name}', '傳送到 ${peer.name}', 'Send to ${peer.name}'),
                 style: const TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w700,
@@ -388,7 +403,7 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 '${peer.host}:${peer.port}'
-                '${peer.supportsLdx ? ' · LDX 极速通道' : ' · HTTP 通道'}',
+                '${peer.supportsLdx ? ctx.s.t(' · LDX 极速通道', ' · LDX 極速通道', ' · LDX Fast Stream') : ctx.s.t(' · HTTP 通道', ' · HTTP 通道', ' · HTTP')}',
                 style: TextStyle(
                   fontSize: 13,
                   color: AppTheme.mutedText(ctx),
@@ -400,7 +415,7 @@ class HomeScreen extends StatelessWidget {
                   Expanded(
                     child: _SendActionTile(
                       icon: Icons.photo_library_rounded,
-                      label: '相册图片',
+                      label: ctx.s.t('相册图片', '相簿圖片', 'Photos'),
                       bgColor: isDark
                           ? const Color(0xFF2E1E4A)
                           : const Color(0xFFF3E8FF),
@@ -414,7 +429,7 @@ class HomeScreen extends StatelessWidget {
                   Expanded(
                     child: _SendActionTile(
                       icon: Icons.folder_rounded,
-                      label: '本地文件',
+                      label: ctx.s.t('本地文件', '本機檔案', 'Files'),
                       bgColor: isDark
                           ? const Color(0xFF172B4D)
                           : const Color(0xFFE0F2FE),
@@ -428,7 +443,7 @@ class HomeScreen extends StatelessWidget {
                   Expanded(
                     child: _SendActionTile(
                       icon: Icons.assignment_rounded,
-                      label: '发送文本',
+                      label: ctx.s.t('发送文本', '傳送文字', 'Text'),
                       bgColor: isDark
                           ? const Color(0xFF123632)
                           : const Color(0xFFCCFBF1),
@@ -457,9 +472,9 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text(
-                    '取消',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  child: Text(
+                    ctx.s.cancel,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -504,12 +519,13 @@ class HomeScreen extends StatelessWidget {
     BuildContext context,
     PeerDevice peer,
   ) async {
+    final s = context.s;
     final text = await showDialog<String>(
       context: context,
       builder: (_) => TextInputDialog(
-        title: '发送文本给 ${peer.name}',
-        confirmLabel: '发送',
-        hintText: '输入或粘贴要发送的内容...',
+        title: s.t('发送文本给 ${peer.name}', '傳送文字給 ${peer.name}', 'Send Text to ${peer.name}'),
+        confirmLabel: s.t('发送', '傳送', 'Send'),
+        hintText: s.t('输入或粘贴要发送的内容...', '輸入或貼上要傳送的內容...', 'Type or paste text to send...'),
         maxLines: 5,
       ),
     );
@@ -517,18 +533,23 @@ class HomeScreen extends StatelessWidget {
     final err = await controller.sendText(peer, text);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(err ?? '文本已发送至 ${peer.name}')),
+      SnackBar(
+        content: Text(
+          err ?? s.t('文本已发送至 ${peer.name}', '文字已傳送至 ${peer.name}', 'Text sent to ${peer.name}'),
+        ),
+      ),
     );
   }
 
   Future<void> _showManualIpDialog(BuildContext context) async {
+    final s = context.s;
     final input = await showDialog<String>(
       context: context,
-      builder: (_) => const TextInputDialog(
-        title: '手动添加设备 IP',
-        confirmLabel: '连接探测',
-        labelText: 'IP 地址（可选 :端口）',
-        hintText: '例如 192.168.1.100',
+      builder: (_) => TextInputDialog(
+        title: s.t('手动添加设备 IP', '手動新增裝置 IP', 'Add Device by IP'),
+        confirmLabel: s.t('连接探测', '連線探測', 'Connect'),
+        labelText: s.t('IP 地址（可选 :端口）', 'IP 位址（可選 :連接埠）', 'IP Address (optional :port)'),
+        hintText: s.t('例如 192.168.1.100', '例如 192.168.1.100', 'e.g. 192.168.1.100'),
         keyboardType: TextInputType.url,
       ),
     );
@@ -537,7 +558,11 @@ class HomeScreen extends StatelessWidget {
     final err = await controller.addManualPeer(input);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(err ?? '已成功添加设备')),
+      SnackBar(
+        content: Text(
+          err ?? s.t('已成功添加设备', '已成功新增裝置', 'Device added'),
+        ),
+      ),
     );
   }
 }
@@ -748,7 +773,9 @@ class _LiquidHeroCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          online ? '局域网在线' : '等待接入 Wi-Fi',
+                          online
+                              ? context.s.t('局域网在线', '區域網路在線', 'LAN Online')
+                              : context.s.t('等待接入 Wi-Fi', '等待接入 Wi-Fi', 'Waiting for Wi-Fi'),
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.92),
                             fontSize: 13,

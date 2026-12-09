@@ -1,65 +1,69 @@
-# LanDrop — 跨平台局域网高速文件传输工具
+# LanDrop — Cross-Platform LAN File Transfer
 
-基于 **Flutter** 构建的全平台局域网传输应用，支持 **macOS / Windows / Linux** 桌面端与 **iOS / Android** 移动端零配置互通。  
-同一局域网内自动发现设备，支持文件、多级文件夹、截图/图片与文本极速传输，具备 **LDX/1 二进制流式断点续传** 与统一的 **Liquid Glass 液态玻璃** 深浅色界面。
+**English** | [简体中文](README.zh-CN.md)
 
-## 核心特性
+A cross-platform local-network file transfer utility built with **Flutter**, supporting seamless peer-to-peer transfers across **macOS, Windows, Linux, iOS, and Android**.  
+Automatically discovers nearby devices on the same LAN and transfers files, nested folders, screenshots/images, and text at high speed with **LDX/1 binary resumable streaming** and a unified **Liquid Glass** light/dark UI.
 
-- **全平台互通**：macOS、Windows、Linux、iOS、Android 共享同一套 `lan-drop/1` + `ldx/1` 传输协议，无需登录与公网中转。
-- **自动发现 + 兜底连接**：UDP `45671` 局域网广播 + 同网段 `/24` 主动探测 + 手动 IP 直连，应对屏蔽广播的企业/校园网络。
-- **LDX/1 高速断点续传**：TCP `45673` 二进制帧传输，支持 64 KiB SHA-256 衔接校验、带内暂停/继续/取消、实时速度与剩余时间（ETA）统计。
-- **多级文件夹与批量发送**：桌面端支持拖拽文件/文件夹与递归目录结构还原；支持配置最大并发传输数（1–32）。
-- **图片、截图与文本**：
-  - 桌面端支持全局快捷键区域截图、剪贴板图片粘贴（`Cmd/Ctrl+V`）与拖拽发送。
-  - 移动端支持图片网格预览、全屏双指缩放查看、列表/网格视图切换与全品类一键转发。
-- **接收管理与历史**：支持接收前弹窗确认或开启「自动接收」、分类历史（图片 / 文件 / 文本）查看、单条及批量删除（可选同步删除本地文件）。
-- **跨平台桌面集成**：系统托盘常驻、关闭隐藏后台、开机自启、macOS 一体化隐藏标题栏与主题跟随（浅色 / 深色 / 跟随系统）。
+## Key Features
 
-## 界面预览与 UI 设计文档
+- **Cross-Platform Interoperability**: macOS, Windows, Linux, iOS, and Android share the exact same `lan-drop/1` + `ldx/1` wire protocol — no accounts, no cloud relay.
+- **Auto Discovery + Manual Fallback**: UDP `45671` LAN broadcast + `/24` active subnet sweep + manual IP connection for broadcast-restricted networks.
+- **LDX/1 High-Speed Resumable Transfer**: TCP `45673` binary framing with 64 KiB SHA-256 overlap verification, in-band pause/resume/cancel, real-time transfer speed, and ETA.
+- **Nested Folders & Batch Queue**: Desktop supports drag-and-drop files/folders with full directory structure preservation and configurable max concurrent transfers (1–32).
+- **Images, Screenshots & Text**:
+  - Desktop: Global hotkey region capture, clipboard image paste (`Cmd/Ctrl+V`), and drag-and-drop preview.
+  - Mobile: Thumbnail grid preview, full-screen pinch-to-zoom viewer, list/grid view switching, and one-tap forwarding across all content types.
+- **Receive Control & History**: Interactive confirmation or optional **Auto-Accept**, categorized history (Images / Files / Text), single & batch deletion (with optional local file removal).
+- **Native Desktop Integration & Multilingual UI**: System tray residency, close-to-tray, launch at startup, integrated macOS titlebar, Light/Dark/System themes, and real-time language switching (**简体中文 / 繁體中文 / English**).
 
-两端采用统一的 **Liquid Glass 液态玻璃** 视觉体系，支持浅色 / 深色 / 跟随系统模式切换：
+## UI Preview & Design Specs
 
-### 桌面端（macOS / Windows / Linux）
-详细设计说明见 [桌面端高保真 UI 设计文档](docs/ui/desktop-ui-design.md)。
+Both desktop and mobile share a unified **Liquid Glass** design language with Light / Dark / System theme support:
 
-![LanDrop 桌面端高保真 UI 设计稿](docs/ui/images/desktop-ui-mockup.jpg)
+### Desktop (macOS / Windows / Linux)
+See the detailed design specification: [Desktop High-Fidelity UI Design](docs/ui/desktop-ui-design.md).
 
-### 移动端（iOS / Android）
-详细设计说明见 [移动端高保真 UI 设计文档](docs/ui/mobile-ui-design.md)。
+![LanDrop Desktop High-Fidelity UI Mockup](docs/ui/images/desktop-ui-mockup.jpg)
 
-![LanDrop 移动端高保真 UI 设计稿](docs/ui/images/mobile-ui-mockup.jpg)
+### Mobile (iOS / Android)
+See the detailed design specification: [Mobile High-Fidelity UI Design](docs/ui/mobile-ui-design.md).
 
-## 仓库结构
+![LanDrop Mobile High-Fidelity UI Mockup](docs/ui/images/mobile-ui-mockup.jpg)
+
+## Repository Structure
 
 ```text
 LanDrop/
-├── desktop/                 # Flutter 桌面端（macOS / Windows / Linux）
+├── desktop/                 # Flutter desktop app (macOS / Windows / Linux)
 │   ├── lib/
-│   │   ├── core/            # 协议层（protocol/）、模型（models/）、存储（storage/）、桌面集成（desktop/）
-│   │   ├── state/           # DesktopController 状态管理与并发调度
-│   │   └── ui/              # Liquid Glass 主题与主工作台界面
-│   └── test/                # 桌面端单元测试（含目录展开与 LDX 环回测试）
-├── mobile/                  # Flutter 移动端（iOS / Android）
+│   │   ├── core/            # Protocols (protocol/), models, storage, desktop integration
+│   │   ├── l10n/            # Localization (zh-Hans / zh-Hant / en)
+│   │   ├── state/           # DesktopController state management & transfer scheduling
+│   │   └── ui/              # Liquid Glass theme & workspace UI
+│   └── test/                # Desktop unit tests (folder expansion & LDX loopback)
+├── mobile/                  # Flutter mobile app (iOS / Android)
 │   ├── lib/
-│   │   ├── core/            # 与桌面端字节级一致的协议层（protocol/）、模型（models/）与沙盒自愈存储（storage/）
-│   │   ├── state/           # LanDropController 移动端状态管理
-│   │   └── ui/              # 发现、发送、历史与设置界面
-│   └── test/                # 移动端协议与状态单元测试
+│   │   ├── core/            # Byte-compatible protocols, models & iOS sandbox-resilient storage
+│   │   ├── l10n/            # Localization (zh-Hans / zh-Hant / en)
+│   │   ├── state/           # LanDropController mobile state management
+│   │   └── ui/              # Discovery, send, history & settings screens
+│   └── test/                # Mobile protocol & state unit tests
 ├── docs/
-│   └── ui/                  # 桌面端与移动端高保真 UI 设计文档及视觉效果图
-├── scripts/                 # 各操作系统一键打包脚本（统一输出至 ./dist/）
+│   └── ui/                  # High-fidelity desktop & mobile UI design docs and mockups
+├── scripts/                 # One-command packaging scripts (output to ./dist/)
 │   ├── package_macos.sh     # macOS (.dmg) + Android (.apk) + iOS (.ipa)
 │   ├── package_windows.ps1  # Windows (.zip)
 │   └── package_linux.sh     # Linux (.tar.gz)
 └── .github/workflows/
-    └── build-all.yml        # GitHub Actions 多平台自动编译与打包
+    └── build-all.yml        # GitHub Actions multi-platform build & release workflow
 ```
 
-## 快速开发与测试
+## Development & Testing
 
-前置依赖：Flutter SDK `>= 3.24`（Dart `>= 3.4`）。
+Prerequisites: Flutter SDK `>= 3.24` (Dart `>= 3.4`).
 
-### 桌面端 (`desktop/`)
+### Desktop (`desktop/`)
 
 ```bash
 cd desktop
@@ -67,13 +71,13 @@ flutter pub get
 flutter analyze
 flutter test
 
-# 按当前操作系统运行
+# Run on your current OS
 flutter run -d macos
 flutter run -d windows
 flutter run -d linux
 ```
 
-### 移动端 (`mobile/`)
+### Mobile (`mobile/`)
 
 ```bash
 cd mobile
@@ -81,39 +85,39 @@ flutter pub get
 flutter analyze
 flutter test
 
-# 真机或模拟器运行
+# Run on a connected device or emulator
 flutter run
 ```
 
-## 多平台打包
+## Multi-Platform Packaging
 
-所有本地打包脚本均统一将安装包输出至项目根目录 `./dist/`。
+All local packaging scripts output release artifacts to `./dist/` in the repository root.
 
-| 目标平台 | 本地打包命令 | 产物 |
+| Target Platform | Local Command | Output Artifact |
 | --- | --- | --- |
-| macOS / Android / iOS | `./scripts/package_macos.sh`（复用最新构建可加 `--skip-build`） | `dist/LanDrop-*-macOS.dmg`<br>`dist/LanDrop-*-Android.apk`<br>`dist/LanDrop-*-iOS-dev.ipa` |
+| macOS / Android / iOS | `./scripts/package_macos.sh` (add `--skip-build` to reuse latest builds) | `dist/LanDrop-*-macOS.dmg`<br>`dist/LanDrop-*-Android.apk`<br>`dist/LanDrop-*-iOS-dev.ipa` |
 | Windows (x64) | `powershell -ExecutionPolicy Bypass -File .\scripts\package_windows.ps1` | `dist/LanDrop-*-Windows-x64.zip` |
 | Linux (x64/arm64) | `./scripts/package_linux.sh` | `dist/LanDrop-*-Linux-*.tar.gz` |
 
-> **云端全平台自动打包**：推送 `v*` 标签或在 GitHub 仓库的 **Actions → Build All Platforms** 点击 **Run workflow**，即可在云端并行编译并下载 macOS、Windows、Linux、Android 四端测试包。
+> **Cloud Builds**: Push a `v*` tag or manually trigger **Actions → Build All Platforms** on GitHub to build macOS, Windows, Linux, and Android packages in parallel.
 
-## 传输协议概览
+## Wire Protocol Overview
 
 ```text
-┌── 发送端 ──┐                                  ┌── 接收端 ──┐
-│ Discovery  │── UDP 45671 广播 / /24 探测 ────▶│ Discovery  │
-│ HTTP       │── GET /whoami (能力协商) ───────▶│ HTTP 45672 │
-│ LDX/1      │── TCP 45673 二进制帧断点续传 ───▶│ LDX  45673 │
-│ (兜底HTTP) │── POST /offer + /upload ────────▶│ HTTP 45672 │
-└────────────┘                                  └────────────┘
+┌── Sender ──┐                                    ┌── Receiver ──┐
+│ Discovery  │── UDP 45671 broadcast / /24 scan ─▶│ Discovery    │
+│ HTTP       │── GET /whoami (capabilities) ─────▶│ HTTP 45672   │
+│ LDX/1      │── TCP 45673 binary resumable ─────▶│ LDX  45673   │
+│ (Fallback) │── POST /offer + /upload ──────────▶│ HTTP 45672   │
+└────────────┘                                    └──────────────┘
 ```
 
-- **能力分流**：发送前先请求 `/whoami`，若对端声明 `ldx-stream-v1` 且携带 `ldxPort`，优先走 TCP `45673`（`ldx/1`）断点续传通道；否则自动回退至 HTTP `/offer` + `/upload`。
-- **文本消息**：通过 `POST /message` 即时投递，接收端按 `senderId:messageId` 自动去重。
+- **Capability Negotiation**: Senders query `/whoami` first. If the peer advertises `ldx-stream-v1` with a valid `ldxPort`, transfers use TCP `45673` (`ldx/1`) with 64 KiB SHA-256 resume verification; otherwise they fall back to HTTP `/offer` + `/upload`.
+- **Text Messages**: Delivered via `POST /message` with receiver-side `senderId:messageId` deduplication.
 
-## 使用注意
+## Notes
 
-- **仅限可信局域网**：当前传输为局域网直连明文，不经由公网服务器。
-- **防火墙放行**：首次运行请允许系统防火墙放行 UDP `45671` 与 TCP `45672` / `45673`（Windows 建议同时勾选专用与公用网络）。
-- **macOS 本地网络权限**：macOS 15+ 安装版首次使用需在「系统设置 → 隐私与安全性 → 本地网络」中允许 LanDrop。
-- **Linux 依赖**：编译或运行 Linux 桌面端需安装 `libgtk-3-dev`、`libayatana-appindicator3-dev`、`libkeybinder-3.0-dev`（运行期对应动态库）。
+- **Trusted LAN Only**: Transfers are direct plaintext over your local network with no external servers.
+- **Firewall**: Allow UDP `45671` and TCP `45672` / `45673` on first launch (on Windows, allow both Private and Public network profiles).
+- **macOS Local Network Permission**: On macOS 15+, grant Local Network access in *System Settings → Privacy & Security → Local Network* for packaged builds.
+- **Linux Dependencies**: Building/running on Linux requires `libgtk-3-dev`, `libayatana-appindicator3-dev`, and `libkeybinder-3.0-dev` (or their runtime libraries).

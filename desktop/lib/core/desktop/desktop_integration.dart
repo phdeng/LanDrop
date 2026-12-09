@@ -185,13 +185,28 @@ class DesktopIntegration {
           ? 'assets/app-icon.png'
           : (Platform.isMacOS ? 'assets/trayTemplate.png' : 'assets/tray.png');
       await trayManager.setIcon(iconPath, isTemplate: Platform.isMacOS);
+      await updateTrayMenu(
+        showLabel: '显示 LanDrop',
+        screenshotLabel: '快捷截图到本机',
+        quitLabel: '退出 LanDrop',
+      );
+    } catch (_) {}
+  }
+
+  /// 动态刷新系统托盘右键菜单文案（用于实时切换语言）。
+  static Future<void> updateTrayMenu({
+    required String showLabel,
+    required String screenshotLabel,
+    required String quitLabel,
+  }) async {
+    try {
       await trayManager.setContextMenu(
         Menu(
           items: <MenuItem>[
-            MenuItem(key: 'show', label: '显示 LanDrop'),
-            MenuItem(key: 'screenshot', label: '快捷截图到本机'),
+            MenuItem(key: 'show', label: showLabel),
+            MenuItem(key: 'screenshot', label: screenshotLabel),
             MenuItem.separator(),
-            MenuItem(key: 'quit', label: '退出 LanDrop'),
+            MenuItem(key: 'quit', label: quitLabel),
           ],
         ),
       );

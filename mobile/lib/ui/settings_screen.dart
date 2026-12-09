@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/app_strings.dart';
 import '../state/landrop_controller.dart';
 import 'app_theme.dart';
 import 'text_input_dialog.dart';
@@ -15,24 +16,25 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.s;
     final identity = controller.identity;
     final saveLocationText = Platform.isIOS
-        ? '文件 App → 我的 iPhone → LanDrop'
+        ? s.t('文件 App → 我的 iPhone → LanDrop', '檔案 App → 我的 iPhone → LanDrop', 'Files App → On My iPhone → LanDrop')
         : controller.saveDir;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+      appBar: AppBar(title: Text(s.settings)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 112),
         children: <Widget>[
-          _buildGroupHeader(context, '设备身份'),
+          _buildGroupHeader(context, s.t('设备身份', '裝置身份', 'Device Identity')),
           SurfaceCard(
             child: Column(
               children: <Widget>[
                 _SettingsRow(
                   icon: Icons.badge_rounded,
                   iconBg: const Color(0xFF2563EB),
-                  title: '设备名称',
+                  title: s.t('设备名称', '裝置名稱', 'Device Name'),
                   subtitle: identity.name,
                   trailing: Icon(
                     Icons.chevron_right_rounded,
@@ -44,7 +46,7 @@ class SettingsScreen extends StatelessWidget {
                 _SettingsRow(
                   icon: Icons.fingerprint_rounded,
                   iconBg: const Color(0xFF64748B),
-                  title: '设备 ID',
+                  title: s.t('设备 ID', '裝置 ID', 'Device ID'),
                   subtitle: identity.id,
                   trailing: Icon(
                     Icons.copy_rounded,
@@ -54,7 +56,11 @@ class SettingsScreen extends StatelessWidget {
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: identity.id));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('已复制设备 ID')),
+                      SnackBar(
+                        content: Text(
+                          s.t('已复制设备 ID', '已複製裝置 ID', 'Device ID copied'),
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -62,7 +68,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          _buildGroupHeader(context, '外观主题'),
+          _buildGroupHeader(context, s.t('外观与语言', '外觀與語言', 'Appearance & Language')),
           SurfaceCard(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -79,16 +85,20 @@ class SettingsScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          const Text(
-                            '深色 / 浅色模式',
-                            style: TextStyle(
+                          Text(
+                            s.t('深色 / 浅色模式', '深色 / 淺色模式', 'Dark / Light Mode'),
+                            style: const TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '全局液态玻璃会自动适配当前外观',
+                            s.t(
+                              '全局液态玻璃会自动适配当前外观',
+                              '全域液態玻璃會自動適配目前外觀',
+                              'Liquid Glass UI adapts automatically to theme',
+                            ),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: AppTheme.mutedText(context),
@@ -101,7 +111,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 LiquidSegmentedControl(
-                  labels: const <String>['跟随系统', '浅色', '深色'],
+                  labels: <String>[s.followSystem, s.themeLight, s.themeDark],
                   selectedIndex: switch (controller.themeMode) {
                     ThemeMode.system => 0,
                     ThemeMode.light => 1,
@@ -116,11 +126,67 @@ class SettingsScreen extends StatelessWidget {
                     controller.setThemeMode(mode);
                   },
                 ),
+                const SizedBox(height: 16),
+                Divider(height: 1, color: AppTheme.borderColor(context)),
+                const SizedBox(height: 14),
+                Row(
+                  children: <Widget>[
+                    const _IconBadge(
+                      icon: Icons.translate_rounded,
+                      color: Color(0xFF0EA5E9),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            s.language,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            s.t(
+                              '即时切换简体中文、繁體中文与英文',
+                              '即時切換簡體中文、繁體中文與英文',
+                              'Switch Simplified / Traditional Chinese & English instantly',
+                            ),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppTheme.mutedText(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                LiquidSegmentedControl(
+                  labels: <String>[s.followSystem, '简体', '繁體', 'EN'],
+                  selectedIndex: switch (controller.language) {
+                    AppLanguage.system => 0,
+                    AppLanguage.zhHans => 1,
+                    AppLanguage.zhHant => 2,
+                    AppLanguage.en => 3,
+                  },
+                  onChanged: (idx) {
+                    controller.setLanguage(switch (idx) {
+                      1 => AppLanguage.zhHans,
+                      2 => AppLanguage.zhHant,
+                      3 => AppLanguage.en,
+                      _ => AppLanguage.system,
+                    });
+                  },
+                ),
               ],
             ),
           ),
           const SizedBox(height: 20),
-          _buildGroupHeader(context, '传输与接收'),
+          _buildGroupHeader(context, s.t('传输与接收', '傳輸與接收', 'Transfers & Receiving')),
           SurfaceCard(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -135,16 +201,20 @@ class SettingsScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        const Text(
-                          '自动接收文件与图片',
-                          style: TextStyle(
+                        Text(
+                          s.t('自动接收文件与图片', '自動接收檔案與圖片', 'Auto-Accept Files & Images'),
+                          style: const TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '开启后收到局域网文件直接落盘，无需弹窗确认',
+                          s.t(
+                            '开启后收到局域网文件直接落盘，无需弹窗确认',
+                            '開啟後收到區域網路檔案直接儲存，無需彈窗確認',
+                            'Save incoming LAN files directly without confirmation',
+                          ),
                           style: TextStyle(
                             fontSize: 12.5,
                             color: AppTheme.mutedText(context),
@@ -164,19 +234,23 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          _buildGroupHeader(context, '网络与存储'),
+          _buildGroupHeader(context, s.t('网络与存储', '網路與儲存', 'Network & Storage')),
           SurfaceCard(
             child: Column(
               children: <Widget>[
                 _SettingsRow(
                   icon: Icons.folder_rounded,
                   iconBg: const Color(0xFFF59E0B),
-                  title: '保存位置',
+                  title: s.t('保存位置', '儲存位置', 'Save Location'),
                   subtitle: saveLocationText,
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: controller.saveDir));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('已复制保存目录路径')),
+                      SnackBar(
+                        content: Text(
+                          s.t('已复制保存目录路径', '已複製儲存目錄路徑', 'Save directory copied'),
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -184,7 +258,7 @@ class SettingsScreen extends StatelessWidget {
                 _SettingsRow(
                   icon: Icons.lan_rounded,
                   iconBg: const Color(0xFF4F46E5),
-                  title: '监听端口',
+                  title: s.t('监听端口', '監聽連接埠', 'Listening Ports'),
                   subtitle:
                       'UDP 45671 · HTTP ${controller.httpPort} · LDX ${controller.ldxPort}',
                 ),
@@ -192,7 +266,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          _buildGroupHeader(context, '数据管理'),
+          _buildGroupHeader(context, s.t('数据管理', '資料管理', 'Data Management')),
           SurfaceCard(
             onTap: () => _confirmClearAll(context),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -204,10 +278,10 @@ class SettingsScreen extends StatelessWidget {
                   size: 22,
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    '清空传输历史记录',
-                    style: TextStyle(
+                    s.t('清空传输历史记录', '清空傳輸歷史記錄', 'Clear Transfer History'),
+                    style: const TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w600,
                       color: Color(0xFFDC2626),
@@ -250,15 +324,22 @@ class SettingsScreen extends StatelessWidget {
   }
 
   Future<void> _confirmClearAll(BuildContext context) async {
+    final s = context.s;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('清空历史记录？'),
-        content: const Text('此操作仅移除历史列表，不会删除已接收的本地文件。'),
+        title: Text(s.t('清空历史记录？', '清空歷史記錄？', 'Clear History?')),
+        content: Text(
+          s.t(
+            '此操作仅移除历史列表，不会删除已接收的本地文件。',
+            '此操作僅移除歷史清單，不會刪除已接收的本機檔案。',
+            'This only clears the history list and keeps saved local files.',
+          ),
+        ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(s.cancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -266,7 +347,7 @@ class SettingsScreen extends StatelessWidget {
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('清空'),
+            child: Text(s.t('清空', '清空', 'Clear')),
           ),
         ],
       ),
@@ -275,20 +356,23 @@ class SettingsScreen extends StatelessWidget {
       await controller.clearHistory();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已清空历史记录')),
+          SnackBar(
+            content: Text(s.t('已清空历史记录', '已清空歷史記錄', 'History cleared')),
+          ),
         );
       }
     }
   }
 
   Future<void> _editDeviceName(BuildContext context, String current) async {
+    final s = context.s;
     final next = await showDialog<String>(
       context: context,
       builder: (_) => TextInputDialog(
-        title: '修改设备名称',
-        confirmLabel: '保存',
+        title: s.t('修改设备名称', '修改裝置名稱', 'Edit Device Name'),
+        confirmLabel: s.save,
         initialValue: current,
-        hintText: '例如：Timon 的 iPhone',
+        hintText: s.t('例如：Timon 的 iPhone', '例如：Timon 的 iPhone', 'e.g. Timon\'s iPhone'),
         maxLength: 32,
       ),
     );

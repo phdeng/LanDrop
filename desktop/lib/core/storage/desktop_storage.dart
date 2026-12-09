@@ -19,6 +19,7 @@ class DesktopStorage {
   static const _keyScreenshotShortcut = 'landrop_desktop_screenshot_shortcut';
   static const _keyMaxConcurrent = 'landrop_desktop_max_concurrent';
   static const _keyThemeMode = 'landrop_desktop_theme_mode';
+  static const _keyLanguage = 'landrop_desktop_language';
   static const _keyViewModes = 'landrop_desktop_view_modes';
   static const _keyMessages = 'landrop_desktop_messages_v1';
   static const _keyFileHistory = 'landrop_desktop_file_history_v1';
@@ -114,6 +115,10 @@ class DesktopStorage {
   String getThemeMode() => _prefs?.getString(_keyThemeMode) ?? 'system';
   Future<void> setThemeMode(String mode) async =>
       _prefs?.setString(_keyThemeMode, mode);
+
+  String getLanguage() => _prefs?.getString(_keyLanguage) ?? 'system';
+  Future<void> setLanguage(String code) async =>
+      _prefs?.setString(_keyLanguage, code);
 
   Map<String, bool> getHistoryGridModes() {
     final raw = _prefs?.getString(_keyViewModes);

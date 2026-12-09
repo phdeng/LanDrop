@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/models/models.dart';
+import '../l10n/app_strings.dart';
 import '../state/desktop_controller.dart';
 import 'app_theme.dart';
 
@@ -36,7 +37,11 @@ class _SidebarPanelState extends State<SidebarPanel> {
     if (err == null) {
       _ipController.clear();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已成功连接并添加设备')),
+        SnackBar(
+          content: Text(
+            context.s.t('已成功连接并添加设备', '已成功連線並新增裝置', 'Device connected and added'),
+          ),
+        ),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
@@ -46,6 +51,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    final s = context.s;
     final peers = controller.allPeers;
     final selectedId = controller.selectedPeer.id;
 
@@ -62,7 +68,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
               deviceName: controller.identity.name,
               primaryIp: controller.localIps.isNotEmpty
                   ? controller.localIps.first
-                  : '未连接局域网',
+                  : s.t('未连接局域网', '未連線區域網路', 'LAN Offline'),
               online: controller.localIps.isNotEmpty,
               ldxPort: controller.ldxPort,
             ),
@@ -72,7 +78,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
               child: Row(
                 children: <Widget>[
                   Text(
-                    '局域网设备 (${controller.remotePeers.length})',
+                    '${s.t('局域网设备', '區域網路裝置', 'LAN Devices')} (${controller.remotePeers.length})',
                     style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
@@ -80,7 +86,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
                   ),
                   const Spacer(),
                   Tooltip(
-                    message: '重新扫描局域网',
+                    message: s.t('重新扫描局域网', '重新掃描區域網路', 'Rescan LAN'),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(999),
                       onTap: controller.isScanning
@@ -132,7 +138,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
                     onSubmitted: (_) => _connectManualIp(),
                     style: const TextStyle(fontSize: 13),
                     decoration: InputDecoration(
-                      hintText: '通过 IP 连接',
+                      hintText: s.t('通过 IP 连接', '透過 IP 連線', 'Connect by IP'),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -167,7 +173,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
                 const SizedBox(width: 8),
                 CircleActionButton(
                   icon: Icons.link_rounded,
-                  tooltip: '连接此 IP',
+                  tooltip: s.t('连接此 IP', '連線此 IP', 'Connect IP'),
                   loading: _connecting,
                   onPressed: _connectManualIp,
                 ),
@@ -256,7 +262,7 @@ class _PeerSidebarItem extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       peer.isLocal
-                          ? peer.platformLabel
+                          ? context.s.t('直接保存到本机', '直接儲存到本機', 'Save directly to this device')
                           : '${peer.platformLabel} · ${peer.host}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -366,7 +372,9 @@ class _DesktopHeroCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  online ? '局域网在线' : '未连接局域网',
+                  online
+                      ? context.s.t('局域网在线', '區域網路在線', 'LAN Online')
+                      : context.s.t('未连接局域网', '未連線區域網路', 'LAN Offline'),
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.9),
                     fontSize: 11.5,
@@ -397,7 +405,15 @@ class _DesktopHeroCard extends StatelessWidget {
                       ? () {
                           Clipboard.setData(ClipboardData(text: primaryIp));
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('已复制本机 IP：$primaryIp')),
+                            SnackBar(
+                              content: Text(
+                                context.s.t(
+                                  '已复制本机 IP：$primaryIp',
+                                  '已複製本機 IP：$primaryIp',
+                                  'Copied local IP: $primaryIp',
+                                ),
+                              ),
+                            ),
                           );
                         }
                       : null,

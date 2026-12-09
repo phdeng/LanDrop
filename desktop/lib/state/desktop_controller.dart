@@ -16,6 +16,7 @@ import '../core/protocol/path_safety.dart';
 import '../core/protocol/transfer_client.dart';
 import '../core/protocol/transfer_server.dart';
 import '../core/storage/desktop_storage.dart';
+import '../l10n/app_strings.dart';
 
 class PendingOfferRequest {
   PendingOfferRequest(this.offer, this._completer);
@@ -70,6 +71,7 @@ class DesktopController extends ChangeNotifier {
   bool _screenshotShortcutEnabled = true;
   int _maxConcurrent = LanDropConstants.defaultConcurrentTransfers;
   ThemeMode _themeMode = ThemeMode.system;
+  AppLanguage _language = AppLanguage.system;
   Map<String, bool> _historyGridModes = <String, bool>{
     'files': false,
     'images': true,
@@ -105,6 +107,9 @@ class DesktopController extends ChangeNotifier {
   bool get screenshotShortcutEnabled => _screenshotShortcutEnabled;
   int get maxConcurrent => _maxConcurrent;
   ThemeMode get themeMode => _themeMode;
+  AppLanguage get language => _language;
+  Locale? get locale => _language.locale;
+  AppStrings get strings => AppStrings.fromLanguage(_language);
   bool isHistoryGridMode(String tabKey) => _historyGridModes[tabKey] ?? false;
 
   LocalIdentity get identity => _storage.getIdentity();
@@ -115,7 +120,7 @@ class DesktopController extends ChangeNotifier {
 
   PeerDevice get localPeer => PeerDevice(
         id: LanDropConstants.localPeerId,
-        name: '本机',
+        name: strings.localDevice,
         host: '127.0.0.1',
         port: 0,
         platform: identity.platform,
@@ -156,6 +161,7 @@ class DesktopController extends ChangeNotifier {
     _screenshotShortcutEnabled = _storage.getScreenshotShortcutEnabled();
     _maxConcurrent = _storage.getMaxConcurrent();
     _themeMode = _parseThemeMode(_storage.getThemeMode());
+    _language = AppLanguage.fromStorage(_storage.getLanguage());
     _historyGridModes = _storage.getHistoryGridModes();
     _messages = _storage.loadMessages();
     _fileHistory = _storage.loadFileHistory();
@@ -221,6 +227,7 @@ class DesktopController extends ChangeNotifier {
       enabled: _screenshotShortcutEnabled,
       onTriggered: () => unawaited(captureScreenshotToLocal()),
     );
+    await _syncTrayMenuLanguage();
 
     _initialized = true;
     notifyListeners();
@@ -305,6 +312,23 @@ class DesktopController extends ChangeNotifier {
     };
     await _storage.setThemeMode(raw);
     notifyListeners();
+  }
+
+  Future<void> setLanguage(AppLanguage lang) async {
+    if (_language == lang) return;
+    _language = lang;
+    await _storage.setLanguage(lang.storageKey);
+    await _syncTrayMenuLanguage();
+    notifyListeners();
+  }
+
+  Future<void> _syncTrayMenuLanguage() async {
+    final s = strings;
+    await DesktopIntegration.updateTrayMenu(
+      showLabel: s.trayShow,
+      screenshotLabel: s.trayScreenshot,
+      quitLabel: s.trayQuit,
+    );
   }
 
   Future<void> toggleHistoryViewMode(String tabKey) async {

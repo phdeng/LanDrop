@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/app_strings.dart';
 import 'app_theme.dart';
 
 /// 通用文本输入弹窗：由独立 State 管理 TextEditingController 生命周期，
@@ -83,7 +84,7 @@ class _TextInputDialogState extends State<TextInputDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(context.s.cancel),
         ),
         FilledButton(
           style: FilledButton.styleFrom(

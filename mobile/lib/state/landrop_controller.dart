@@ -14,6 +14,7 @@ import '../core/protocol/ldx_server.dart';
 import '../core/protocol/transfer_client.dart';
 import '../core/protocol/transfer_server.dart';
 import '../core/storage/app_storage.dart';
+import '../l10n/app_strings.dart';
 
 /// 待用户确认的入站 Offer 请求包装。
 class PendingOfferRequest {
@@ -43,6 +44,7 @@ class LanDropController extends ChangeNotifier {
   bool _scanning = false;
   bool _autoAccept = false;
   ThemeMode _themeMode = ThemeMode.system;
+  AppLanguage _language = AppLanguage.system;
   Map<String, bool> _historyGridModes = <String, bool>{
     'files': false,
     'images': true,
@@ -67,6 +69,9 @@ class LanDropController extends ChangeNotifier {
   bool get isScanning => _scanning;
   bool get autoAccept => _autoAccept;
   ThemeMode get themeMode => _themeMode;
+  AppLanguage get language => _language;
+  Locale? get locale => _language.locale;
+  AppStrings get strings => AppStrings.fromLanguage(_language);
   bool isHistoryGridMode(String tabKey) => _historyGridModes[tabKey] ?? false;
   LocalIdentity get identity => _storage.getIdentity();
   String get saveDir => _saveDir;
@@ -91,6 +96,7 @@ class LanDropController extends ChangeNotifier {
     await _storage.init();
     _autoAccept = _storage.getAutoAccept();
     _themeMode = _parseThemeMode(_storage.getThemeMode());
+    _language = AppLanguage.fromStorage(_storage.getLanguage());
     _historyGridModes = _storage.getHistoryGridModes();
     _saveDir = await _storage.getSaveDir();
     _messages = _storage.loadMessages();
@@ -201,6 +207,13 @@ class LanDropController extends ChangeNotifier {
       ThemeMode.system => 'system',
     };
     await _storage.setThemeMode(raw);
+    notifyListeners();
+  }
+
+  Future<void> setLanguage(AppLanguage lang) async {
+    if (_language == lang) return;
+    _language = lang;
+    await _storage.setLanguage(lang.storageKey);
     notifyListeners();
   }
 

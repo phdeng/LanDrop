@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../core/desktop/desktop_integration.dart';
 import '../core/protocol/path_expander.dart';
 import '../core/protocol/path_safety.dart';
+import '../l10n/app_strings.dart';
 import '../state/desktop_controller.dart';
 import 'app_theme.dart';
 
@@ -55,7 +56,15 @@ class SendWorkspaceState extends State<SendWorkspace> {
     if (!mounted) return;
     if (imgPath == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('剪贴板里没有检测到图片或截图')),
+        SnackBar(
+          content: Text(
+            context.s.t(
+              '剪贴板里没有检测到图片或截图',
+              '剪貼簿裡沒有偵測到圖片或截圖',
+              'No image or screenshot found in clipboard',
+            ),
+          ),
+        ),
       );
       return;
     }
@@ -103,10 +112,14 @@ class SendWorkspaceState extends State<SendWorkspace> {
     });
     final err = await widget.controller.sendPaths(peer, paths);
     if (!mounted) return;
+    final s = context.s;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          err ?? (peer.isLocal ? '图片已保存到本机接收目录' : '已发送至 ${peer.name}'),
+          err ??
+              (peer.isLocal
+                  ? s.t('图片已保存到本机接收目录', '圖片已儲存到本機接收目錄', 'Images saved to local folder')
+                  : s.t('已发送至 ${peer.name}', '已傳送至 ${peer.name}', 'Sent to ${peer.name}')),
         ),
       ),
     );
@@ -119,10 +132,14 @@ class SendWorkspaceState extends State<SendWorkspace> {
     setState(() => _filePaths.clear());
     final err = await widget.controller.sendPaths(peer, paths);
     if (!mounted) return;
+    final s = context.s;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          err ?? (peer.isLocal ? '文件已保存到本机接收目录' : '已发送至 ${peer.name}'),
+          err ??
+              (peer.isLocal
+                  ? s.t('文件已保存到本机接收目录', '檔案已儲存到本機接收目錄', 'Files saved to local folder')
+                  : s.t('已发送至 ${peer.name}', '已傳送至 ${peer.name}', 'Sent to ${peer.name}')),
         ),
       ),
     );
@@ -138,10 +155,14 @@ class SendWorkspaceState extends State<SendWorkspace> {
       _textController.clear();
       setState(() {});
     }
+    final s = context.s;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          err ?? (peer.isLocal ? '文本已保存到本机历史' : '文本已发送至 ${peer.name}'),
+          err ??
+              (peer.isLocal
+                  ? s.t('文本已保存到本机历史', '文字已儲存到本機歷史', 'Text saved to local history')
+                  : s.t('文本已发送至 ${peer.name}', '文字已傳送至 ${peer.name}', 'Text sent to ${peer.name}')),
         ),
       ),
     );
@@ -149,6 +170,7 @@ class SendWorkspaceState extends State<SendWorkspace> {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.s;
     final peer = widget.controller.selectedPeer;
 
     return LiquidGlass(
@@ -165,7 +187,9 @@ class SendWorkspaceState extends State<SendWorkspace> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      peer.isLocal ? '保存到本机' : '发送到 ${peer.name}',
+                      peer.isLocal
+                          ? s.t('保存到本机', '儲存到本機', 'Save to This Device')
+                          : s.t('发送到 ${peer.name}', '傳送到 ${peer.name}', 'Send to ${peer.name}'),
                       style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -175,9 +199,9 @@ class SendWorkspaceState extends State<SendWorkspace> {
                     const SizedBox(height: 3),
                     Text(
                       peer.isLocal
-                          ? '直接保存到本机接收目录，不经过网络'
+                          ? s.t('直接保存到本机接收目录，不经过网络', '直接儲存到本機接收目錄，不經過網路', 'Save directly to local folder without network transfer')
                           : '${peer.host}:${peer.port}'
-                              '${peer.supportsLdx ? ' · LDX 极速通道' : ' · HTTP 通道'}',
+                              '${peer.supportsLdx ? s.t(' · LDX 极速通道', ' · LDX 極速通道', ' · LDX Fast Stream') : s.t(' · HTTP 通道', ' · HTTP 通道', ' · HTTP')}',
                       style: TextStyle(
                         fontSize: 13,
                         color: AppTheme.mutedText(context),
@@ -189,7 +213,11 @@ class SendWorkspaceState extends State<SendWorkspace> {
               SizedBox(
                 width: 280,
                 child: LiquidSegmentedControl(
-                  labels: const <String>['图片 / 截图', '文本', '文件'],
+                  labels: <String>[
+                    s.t('图片 / 截图', '圖片 / 截圖', 'Images'),
+                    s.t('文本', '文字', 'Text'),
+                    s.t('文件', '檔案', 'Files'),
+                  ],
                   selectedIndex: _modeIndex,
                   onChanged: (i) => setState(() => _modeIndex = i),
                 ),
@@ -280,16 +308,20 @@ class SendWorkspaceState extends State<SendWorkspace> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          const Text(
-                            '粘贴截图或拖入图片',
-                            style: TextStyle(
+                          Text(
+                            context.s.t('粘贴截图或拖入图片', '貼上截圖或拖入圖片', 'Paste Screenshot or Drop Images'),
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '支持 Cmd/Ctrl+V 粘贴剪贴板截图，发送前可大图预览确认',
+                            context.s.t(
+                              '支持 Cmd/Ctrl+V 粘贴剪贴板截图，发送前可大图预览确认',
+                              '支援 Cmd/Ctrl+V 貼上剪貼簿截圖，傳送前可大圖預覽確認',
+                              'Press Cmd/Ctrl+V to paste from clipboard and preview before sending',
+                            ),
                             style: TextStyle(
                               fontSize: 13,
                               color: AppTheme.mutedText(context),
@@ -343,8 +375,12 @@ class SendWorkspaceState extends State<SendWorkspace> {
           children: <Widget>[
             Text(
               _imagePaths.isEmpty
-                  ? '未选择图片'
-                  : '已选择 ${_imagePaths.length} 张图片',
+                  ? context.s.t('未选择图片', '未選擇圖片', 'No images selected')
+                  : context.s.t(
+                      '已选择 ${_imagePaths.length} 张图片',
+                      '已選擇 ${_imagePaths.length} 張圖片',
+                      '${_imagePaths.length} image(s) selected',
+                    ),
               style: TextStyle(
                 fontSize: 13,
                 color: AppTheme.mutedText(context),
@@ -358,23 +394,23 @@ class SendWorkspaceState extends State<SendWorkspace> {
                         _imagePaths.clear();
                         _activeImageIdx = 0;
                       }),
-              child: const Text('清空'),
+              child: Text(context.s.clear),
             ),
             const SizedBox(width: 6),
             OutlinedButton.icon(
               onPressed: () => widget.controller.captureScreenshotToLocal(),
               icon: const Icon(Icons.crop_rounded, size: 17),
-              label: const Text('区域截图'),
+              label: Text(context.s.t('区域截图', '區域截圖', 'Capture')),
             ),
             const SizedBox(width: 6),
             OutlinedButton(
               onPressed: _pasteScreenshot,
-              child: const Text('粘贴截图'),
+              child: Text(context.s.t('粘贴截图', '貼上截圖', 'Paste')),
             ),
             const SizedBox(width: 6),
             OutlinedButton(
               onPressed: _pickImages,
-              child: const Text('选择图片'),
+              child: Text(context.s.t('选择图片', '選擇圖片', 'Choose')),
             ),
             const SizedBox(width: 8),
             FilledButton.icon(
@@ -388,7 +424,7 @@ class SendWorkspaceState extends State<SendWorkspace> {
               ),
               onPressed: _imagePaths.isEmpty ? null : _sendImages,
               icon: const Icon(Icons.send_rounded, size: 17),
-              label: const Text('发送图片'),
+              label: Text(context.s.t('发送图片', '傳送圖片', 'Send Images')),
             ),
           ],
         ),
@@ -408,7 +444,11 @@ class SendWorkspaceState extends State<SendWorkspace> {
             textAlignVertical: TextAlignVertical.top,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: '输入或粘贴要发送的文本 / 代码片段 / 链接...',
+              hintText: context.s.t(
+                '输入或粘贴要发送的文本 / 代码片段 / 链接...',
+                '輸入或貼上要傳送的文字 / 程式碼片段 / 連結...',
+                'Type or paste text, code snippets, or links...',
+              ),
               filled: true,
               fillColor: isDark
                   ? const Color(0xFF0F172A).withValues(alpha: 0.55)
@@ -434,7 +474,11 @@ class SendWorkspaceState extends State<SendWorkspace> {
         Row(
           children: <Widget>[
             Text(
-              '${_textController.text.length} 个字符',
+              context.s.t(
+                '${_textController.text.length} 个字符',
+                '${_textController.text.length} 個字元',
+                '${_textController.text.length} chars',
+              ),
               style: TextStyle(
                 fontSize: 13,
                 color: AppTheme.mutedText(context),
@@ -450,7 +494,7 @@ class SendWorkspaceState extends State<SendWorkspace> {
                   setState(() {});
                 }
               },
-              child: const Text('粘贴剪贴板'),
+              child: Text(context.s.t('粘贴剪贴板', '貼上剪貼簿', 'Paste Clipboard')),
             ),
             const SizedBox(width: 8),
             FilledButton.icon(
@@ -464,7 +508,7 @@ class SendWorkspaceState extends State<SendWorkspace> {
               ),
               onPressed: _textController.text.trim().isEmpty ? null : _sendText,
               icon: const Icon(Icons.send_rounded, size: 17),
-              label: const Text('发送文本'),
+              label: Text(context.s.t('发送文本', '傳送文字', 'Send Text')),
             ),
           ],
         ),
@@ -524,16 +568,20 @@ class SendWorkspaceState extends State<SendWorkspace> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          const Text(
-                            '拖入任意文件或整个文件夹',
-                            style: TextStyle(
+                          Text(
+                            context.s.t('拖入任意文件或整个文件夹', '拖入任意檔案或整個資料夾', 'Drop Files or Folders Here'),
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '文件夹将自动递归传输并在对端完整还原目录结构',
+                            context.s.t(
+                              '文件夹将自动递归传输并在对端完整还原目录结构',
+                              '資料夾將自動遞迴傳輸並在對端完整還原目錄結構',
+                              'Folders are transferred recursively with full directory structure preserved',
+                            ),
                             style: TextStyle(
                               fontSize: 13,
                               color: AppTheme.mutedText(context),
@@ -549,7 +597,7 @@ class SendWorkspaceState extends State<SendWorkspace> {
                         final path = _filePaths[idx];
                         final isDir = FileSystemEntity.isDirectorySync(path);
                         final sizeText = isDir
-                            ? '文件夹'
+                            ? context.s.t('文件夹', '資料夾', 'Folder')
                             : (File(path).existsSync()
                                 ? formatBytes(File(path).lengthSync())
                                 : '—');
@@ -609,8 +657,12 @@ class SendWorkspaceState extends State<SendWorkspace> {
           children: <Widget>[
             Text(
               _filePaths.isEmpty
-                  ? '未选择文件'
-                  : '已选择 ${_filePaths.length} 个项目',
+                  ? context.s.t('未选择文件', '未選擇檔案', 'No files selected')
+                  : context.s.t(
+                      '已选择 ${_filePaths.length} 个项目',
+                      '已選擇 ${_filePaths.length} 個項目',
+                      '${_filePaths.length} item(s) selected',
+                    ),
               style: TextStyle(
                 fontSize: 13,
                 color: AppTheme.mutedText(context),
@@ -621,18 +673,18 @@ class SendWorkspaceState extends State<SendWorkspace> {
               onPressed: _filePaths.isEmpty
                   ? null
                   : () => setState(() => _filePaths.clear()),
-              child: const Text('清空'),
+              child: Text(context.s.clear),
             ),
             const SizedBox(width: 6),
             OutlinedButton.icon(
               onPressed: _pickFolder,
               icon: const Icon(Icons.create_new_folder_outlined, size: 17),
-              label: const Text('选择文件夹'),
+              label: Text(context.s.t('选择文件夹', '選擇資料夾', 'Folder')),
             ),
             const SizedBox(width: 6),
             OutlinedButton(
               onPressed: _pickFiles,
-              child: const Text('选择文件'),
+              child: Text(context.s.t('选择文件', '選擇檔案', 'Files')),
             ),
             const SizedBox(width: 8),
             FilledButton.icon(
@@ -646,7 +698,7 @@ class SendWorkspaceState extends State<SendWorkspace> {
               ),
               onPressed: _filePaths.isEmpty ? null : _sendFiles,
               icon: const Icon(Icons.send_rounded, size: 17),
-              label: const Text('发送文件'),
+              label: Text(context.s.t('发送文件', '傳送檔案', 'Send Files')),
             ),
           ],
         ),

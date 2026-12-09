@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/models/models.dart';
 import '../core/protocol/path_safety.dart';
+import '../l10n/app_strings.dart';
 import '../state/landrop_controller.dart';
 import 'app_theme.dart';
 
@@ -20,12 +21,7 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
-  static const List<({String key, String label})> _tabs =
-      <({String key, String label})>[
-    (key: 'files', label: '文件'),
-    (key: 'images', label: '图片'),
-    (key: 'texts', label: '文本'),
-  ];
+  static const List<String> _tabKeys = <String>['files', 'images', 'texts'];
 
   int _tabIndex = 1; // 默认展示视觉感最好的图片分页，或按用户随时切换
   late final PageController _pageController;
@@ -44,7 +40,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     super.dispose();
   }
 
-  String get _currentTabKey => _tabs[_tabIndex].key;
+  String get _currentTabKey => _tabKeys[_tabIndex];
 
   List<String> _currentTabAllIds(
     List<FileHistoryRecord> docs,
@@ -128,16 +124,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final allSelected =
         currentIds.isNotEmpty && _selectedIds.length >= currentIds.length;
 
+    final s = context.s;
     return Scaffold(
       appBar: _selectionMode
           ? AppBar(
               leading: IconButton(
-                tooltip: '退出多选',
+                tooltip: s.t('退出多选', '退出多選', 'Exit Selection'),
                 icon: const Icon(Icons.close_rounded),
                 onPressed: _exitSelectionMode,
               ),
               title: Text(
-                '已选 ${_selectedIds.length} 项',
+                s.t('已选 ${_selectedIds.length} 项', '已選 ${_selectedIds.length} 項', '${_selectedIds.length} Selected'),
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -148,17 +145,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   onPressed: currentIds.isEmpty
                       ? null
                       : () => _toggleSelectAll(currentIds),
-                  child: Text(allSelected ? '取消全选' : '全选'),
+                  child: Text(
+                    allSelected
+                        ? s.t('取消全选', '取消全選', 'Deselect All')
+                        : s.t('全选', '全選', 'Select All'),
+                  ),
                 ),
                 const SizedBox(width: 8),
               ],
             )
           : AppBar(
-              title: const Text('传输历史'),
+              title: Text(s.t('传输历史', '傳輸歷史', 'History')),
               actions: <Widget>[
                 CircleActionButton(
                   icon: Icons.check_box_outlined,
-                  tooltip: '多选批量删除',
+                  tooltip: s.t('多选批量删除', '多選批次刪除', 'Batch Delete'),
                   onPressed:
                       currentIds.isEmpty ? null : () => _enterSelectionMode(),
                 ),
@@ -167,7 +168,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   icon: isGrid
                       ? Icons.view_list_rounded
                       : Icons.grid_view_rounded,
-                  tooltip: isGrid ? '切换为列表视图' : '切换为网格视图',
+                  tooltip: isGrid
+                      ? s.t('切换为列表视图', '切換為清單檢視', 'Switch to List')
+                      : s.t('切换为网格视图', '切換為網格檢視', 'Switch to Grid'),
                   onPressed: () =>
                       controller.toggleHistoryViewMode(_currentTabKey),
                 ),
@@ -222,7 +225,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   child: Row(
                     children: <Widget>[
                       Text(
-                        '已选 ${_selectedIds.length} / ${currentIds.length}',
+                        s.t(
+                          '已选 ${_selectedIds.length} / ${currentIds.length}',
+                          '已選 ${_selectedIds.length} / ${currentIds.length}',
+                          '${_selectedIds.length} / ${currentIds.length} selected',
+                        ),
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -242,7 +249,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             ? null
                             : () => _confirmBatchDelete(context),
                         icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                        label: Text('删除所选 (${_selectedIds.length})'),
+                        label: Text(
+                          s.t(
+                            '删除所选 (${_selectedIds.length})',
+                            '刪除所選 (${_selectedIds.length})',
+                            'Delete (${_selectedIds.length})',
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -256,8 +269,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   /// 液态滑块分段切换器（弹性胶囊滑块）。
   Widget _buildSegmentedTabs(BuildContext context) {
+    final s = context.s;
     return LiquidSegmentedControl(
-      labels: _tabs.map((t) => t.label).toList(),
+      labels: <String>[
+        s.t('文件', '檔案', 'Files'),
+        s.t('图片', '圖片', 'Images'),
+        s.t('文本', '文字', 'Text'),
+      ],
       selectedIndex: _tabIndex,
       onChanged: _switchTab,
     );
@@ -274,7 +292,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       return _buildEmptyPlaceholder(
         context,
         Icons.folder_open_rounded,
-        '暂无文件传输记录',
+        context.s.t('暂无文件传输记录', '暫無檔案傳輸記錄', 'No files yet'),
       );
     }
     final bottomPad = _selectionMode ? 172.0 : 112.0;
@@ -339,7 +357,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${isSent ? '发送至' : '接收自'} ${item.peerName} · ${formatBytes(item.size)}',
+                        '${isSent ? ctx.s.t('发送至', '傳送至', 'To') : ctx.s.t('接收自', '接收自', 'From')} ${item.peerName} · ${formatBytes(item.size)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -352,13 +370,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ),
                 if (!_selectionMode) ...<Widget>[
                   IconButton(
-                    tooltip: '转发',
+                    tooltip: ctx.s.forward,
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.forward_to_inbox_rounded, size: 20),
                     onPressed: () => _forwardFile(ctx, item),
                   ),
                   IconButton(
-                    tooltip: '分享',
+                    tooltip: ctx.s.t('分享', '分享', 'Share'),
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.ios_share_rounded, size: 20),
                     onPressed: () => _shareFile(ctx, item.filePath),
@@ -422,14 +440,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     )
                   else ...<Widget>[
                     IconButton(
-                      tooltip: '转发',
+                      tooltip: ctx.s.forward,
                       visualDensity: VisualDensity.compact,
                       icon:
                           const Icon(Icons.forward_to_inbox_rounded, size: 18),
                       onPressed: () => _forwardFile(ctx, item),
                     ),
                     IconButton(
-                      tooltip: '分享',
+                      tooltip: ctx.s.t('分享', '分享', 'Share'),
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.ios_share_rounded, size: 18),
                       onPressed: () => _shareFile(ctx, item.filePath),
@@ -449,7 +467,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${isSent ? '发给' : '来自'} ${item.peerName} · ${formatBytes(item.size)}',
+                '${isSent ? ctx.s.t('发给', '傳給', 'To') : ctx.s.t('来自', '來自', 'From')} ${item.peerName} · ${formatBytes(item.size)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -475,7 +493,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       return _buildEmptyPlaceholder(
         context,
         Icons.photo_library_outlined,
-        '暂无图片传输记录',
+        context.s.t('暂无图片传输记录', '暫無圖片傳輸記錄', 'No images yet'),
       );
     }
     final bottomPad = _selectionMode ? 172.0 : 112.0;
@@ -550,7 +568,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${isSent ? '发送至' : '接收自'} ${item.peerName} · ${formatBytes(item.size)}',
+                        '${isSent ? ctx.s.t('发送至', '傳送至', 'To') : ctx.s.t('接收自', '接收自', 'From')} ${item.peerName} · ${formatBytes(item.size)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -563,13 +581,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ),
                 if (!_selectionMode) ...<Widget>[
                   IconButton(
-                    tooltip: '转发',
+                    tooltip: ctx.s.forward,
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.forward_to_inbox_rounded, size: 20),
                     onPressed: () => _forwardFile(ctx, item),
                   ),
                   IconButton(
-                    tooltip: '分享',
+                    tooltip: ctx.s.t('分享', '分享', 'Share'),
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.ios_share_rounded, size: 20),
                     onPressed: () => _shareFile(ctx, item.filePath),
@@ -747,7 +765,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       return _buildEmptyPlaceholder(
         context,
         Icons.chat_bubble_outline_rounded,
-        '暂无文本消息记录',
+        context.s.t('暂无文本消息记录', '暫無文字訊息記錄', 'No text messages yet'),
       );
     }
     final bottomPad = _selectionMode ? 172.0 : 112.0;
@@ -803,7 +821,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  '${isSent ? '发给' : '来自'} ${msg.peerName}',
+                  '${isSent ? context.s.t('发给', '傳給', 'To') : context.s.t('来自', '來自', 'From')} ${msg.peerName}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -826,24 +844,28 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 )
               else ...<Widget>[
                 IconButton(
-                  tooltip: '转发',
+                  tooltip: context.s.forward,
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.forward_to_inbox_rounded, size: 18),
                   onPressed: () => _forwardText(context, msg.text),
                 ),
                 IconButton(
-                  tooltip: '复制',
+                  tooltip: context.s.copy,
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.copy_rounded, size: 17),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: msg.text));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('已复制到剪贴板')),
+                      SnackBar(
+                        content: Text(
+                          context.s.t('已复制到剪贴板', '已複製到剪貼簿', 'Copied to clipboard'),
+                        ),
+                      ),
                     );
                   },
                 ),
                 IconButton(
-                  tooltip: '删除',
+                  tooltip: context.s.delete,
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.delete_outline_rounded, size: 18),
                   onPressed: () =>
@@ -927,15 +949,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
     BuildContext context,
     Set<String> ids,
   ) async {
+    final s = context.s;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(ids.length == 1 ? '删除这条文本记录？' : '删除选中的 ${ids.length} 条文本？'),
-        content: const Text('删除后无法恢复。'),
+        title: Text(
+          ids.length == 1
+              ? s.t('删除这条文本记录？', '刪除這條文字記錄？', 'Delete this text message?')
+              : s.t('删除选中的 ${ids.length} 条文本？', '刪除選中的 ${ids.length} 條文字？', 'Delete ${ids.length} selected messages?'),
+        ),
+        content: Text(s.t('删除后无法恢复。', '刪除後無法復原。', 'This action cannot be undone.')),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(s.cancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -943,7 +970,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('删除'),
+            child: Text(s.delete),
           ),
         ],
       ),
@@ -952,7 +979,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
     await widget.controller.deleteMessages(ids);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已删除 ${ids.length} 条文本记录')),
+        SnackBar(
+          content: Text(
+            s.t('已删除 ${ids.length} 条文本记录', '已刪除 ${ids.length} 條文字記錄', 'Deleted ${ids.length} message(s)'),
+          ),
+        ),
       );
     }
     return true;
@@ -962,6 +993,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     BuildContext context,
     Set<String> ids,
   ) async {
+    final s = context.s;
     final result = await showDialog<({bool confirmed, bool deleteLocal})>(
       context: context,
       builder: (_) => _DeleteFileConfirmDialog(count: ids.length),
@@ -976,8 +1008,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
         SnackBar(
           content: Text(
             result.deleteLocal
-                ? '已删除 ${ids.length} 条记录及对应本地文件'
-                : '已删除 ${ids.length} 条历史记录',
+                ? s.t('已删除 ${ids.length} 条记录及对应本地文件', '已刪除 ${ids.length} 條記錄及對應本機檔案', 'Deleted ${ids.length} item(s) and local files')
+                : s.t('已删除 ${ids.length} 条历史记录', '已刪除 ${ids.length} 條歷史記錄', 'Deleted ${ids.length} history item(s)'),
           ),
         ),
       );
@@ -992,7 +1024,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
   ) {
     if (!exists) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('原图片已被移除或不存在')),
+        SnackBar(
+          content: Text(
+            context.s.t('原图片已被移除或不存在', '原圖片已被移除或不存在', 'Original image no longer exists'),
+          ),
+        ),
       );
       return;
     }
@@ -1015,7 +1051,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (peers.isEmpty) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('当前没有可用的局域网设备，请先在设备页扫描或添加')),
+          SnackBar(
+            content: Text(
+              context.s.t(
+                '当前没有可用的局域网设备，请先在设备页扫描或添加',
+                '目前沒有可用的區域網路裝置，請先在裝置頁掃描或新增',
+                'No LAN devices available. Scan or add a device first.',
+              ),
+            ),
+          ),
         );
       }
       return null;
@@ -1042,7 +1086,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                '选择要转发的目标设备',
+                ctx.s.t('选择要转发的目标设备', '選擇要轉發的目標裝置', 'Select target device'),
                 style: TextStyle(
                   fontSize: 13,
                   color: AppTheme.mutedText(ctx),
@@ -1115,31 +1159,49 @@ class _HistoryScreenState extends State<HistoryScreen> {
     BuildContext context,
     FileHistoryRecord item,
   ) async {
+    final s = context.s;
     if (item.filePath.isEmpty || !File(item.filePath).existsSync()) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('原文件不存在，无法转发')),
+          SnackBar(
+            content: Text(s.t('原文件不存在，无法转发', '原檔案不存在，無法轉發', 'Original file not found')),
+          ),
         );
       }
       return;
     }
-    final peer = await _pickTargetPeer(context, '转发 ${item.fileName}');
+    final peer = await _pickTargetPeer(
+      context,
+      s.t('转发 ${item.fileName}', '轉發 ${item.fileName}', 'Forward ${item.fileName}'),
+    );
     if (peer == null) return;
     final err =
         await widget.controller.sendFiles(peer, <String>[item.filePath]);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(err ?? '已转发 ${item.fileName} 至 ${peer.name}')),
+      SnackBar(
+        content: Text(
+          err ?? s.t('已转发 ${item.fileName} 至 ${peer.name}', '已轉發 ${item.fileName} 至 ${peer.name}', 'Forwarded ${item.fileName} to ${peer.name}'),
+        ),
+      ),
     );
   }
 
   Future<void> _forwardText(BuildContext context, String text) async {
-    final peer = await _pickTargetPeer(context, '转发文本内容');
+    final s = context.s;
+    final peer = await _pickTargetPeer(
+      context,
+      s.t('转发文本内容', '轉發文字內容', 'Forward Text'),
+    );
     if (peer == null) return;
     final err = await widget.controller.sendText(peer, text);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(err ?? '已转发文本至 ${peer.name}')),
+      SnackBar(
+        content: Text(
+          err ?? s.t('已转发文本至 ${peer.name}', '已轉發文字至 ${peer.name}', 'Text forwarded to ${peer.name}'),
+        ),
+      ),
     );
   }
 
@@ -1147,10 +1209,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
     BuildContext context,
     FileHistoryRecord item,
   ) async {
+    final s = context.s;
     final exists =
         item.filePath.isNotEmpty && File(item.filePath).existsSync();
     final locationHint = Platform.isIOS
-        ? '「文件」App → 我的 iPhone → LanDrop'
+        ? s.t('「文件」App → 我的 iPhone → LanDrop', '「檔案」App → 我的 iPhone → LanDrop', 'Files App → On My iPhone → LanDrop')
         : item.filePath;
     await showModalBottomSheet<void>(
       context: context,
@@ -1171,7 +1234,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                '${item.direction == 'sent' ? '发送至' : '接收自'} ${item.peerName} · ${formatBytes(item.size)}',
+                '${item.direction == 'sent' ? s.t('发送至', '傳送至', 'To') : s.t('接收自', '接收自', 'From')} ${item.peerName} · ${formatBytes(item.size)}',
                 style: TextStyle(
                   fontSize: 13,
                   color: AppTheme.mutedText(ctx),
@@ -1191,7 +1254,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      exists ? '保存位置：$locationHint' : '状态：原文件已被移除或不存在',
+                      exists
+                          ? s.t('保存位置：$locationHint', '儲存位置：$locationHint', 'Saved at: $locationHint')
+                          : s.t('状态：原文件已被移除或不存在', '狀態：原檔案已被移除或不存在', 'Status: Original file missing'),
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -1214,7 +1279,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               Row(
                 children: <Widget>[
                   IconButton.outlined(
-                    tooltip: '删除记录',
+                    tooltip: s.t('删除记录', '刪除記錄', 'Delete Record'),
                     color: Theme.of(ctx).colorScheme.error,
                     onPressed: () async {
                       Navigator.of(ctx).pop();
@@ -1238,7 +1303,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             }
                           : null,
                       icon: const Icon(Icons.forward_to_inbox_rounded, size: 18),
-                      label: const Text('转发'),
+                      label: Text(s.forward),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1258,7 +1323,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             }
                           : null,
                       icon: const Icon(Icons.ios_share_rounded, size: 18),
-                      label: const Text('打开 / 分享'),
+                      label: Text(s.t('打开 / 分享', '開啟 / 分享', 'Open / Share')),
                     ),
                   ),
                 ],
@@ -1273,7 +1338,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Future<void> _shareFile(BuildContext context, String filePath) async {
     if (filePath.isEmpty || !File(filePath).existsSync()) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('文件已被移除或不存在')),
+        SnackBar(
+          content: Text(
+            context.s.t('文件已被移除或不存在', '檔案已被移除或不存在', 'File no longer exists'),
+          ),
+        ),
       );
       return;
     }
@@ -1342,21 +1411,28 @@ class _DeleteFileConfirmDialogState extends State<_DeleteFileConfirmDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.s;
     final title = widget.count == 1
-        ? '删除这条历史记录？'
-        : '删除选中的 ${widget.count} 条记录？';
+        ? s.t('删除这条历史记录？', '刪除這條歷史記錄？', 'Delete this history item?')
+        : s.t('删除选中的 ${widget.count} 条记录？', '刪除選中的 ${widget.count} 條記錄？', 'Delete ${widget.count} selected items?');
     return AlertDialog(
       title: Text(title),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Text('默认仅移除历史记录，保留已保存到手机上的原文件。'),
+          Text(
+            s.t(
+              '默认仅移除历史记录，保留已保存到手机上的原文件。',
+              '預設僅移除歷史記錄，保留已儲存到手機上的原檔案。',
+              'By default, only history entries are removed and local files are kept.',
+            ),
+          ),
           const SizedBox(height: 8),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('同时删除本地文件'),
+            title: Text(s.t('同时删除本地文件', '同時刪除本機檔案', 'Also delete local files')),
             value: _deleteLocal,
             onChanged: (v) => setState(() => _deleteLocal = v ?? false),
           ),
@@ -1367,7 +1443,7 @@ class _DeleteFileConfirmDialogState extends State<_DeleteFileConfirmDialog> {
           onPressed: () => Navigator.of(context).pop(
             (confirmed: false, deleteLocal: false),
           ),
-          child: const Text('取消'),
+          child: Text(s.cancel),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
@@ -1377,7 +1453,7 @@ class _DeleteFileConfirmDialogState extends State<_DeleteFileConfirmDialog> {
           onPressed: () => Navigator.of(context).pop(
             (confirmed: true, deleteLocal: _deleteLocal),
           ),
-          child: const Text('删除'),
+          child: Text(s.delete),
         ),
       ],
     );
@@ -1398,6 +1474,7 @@ class _ImagePreviewPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.s;
     final isSent = record.direction == 'sent';
     return Scaffold(
       backgroundColor: Colors.black,
@@ -1414,14 +1491,14 @@ class _ImagePreviewPage extends StatelessWidget {
               style: const TextStyle(fontSize: 15, color: Colors.white),
             ),
             Text(
-              '${isSent ? '发送至' : '接收自'} ${record.peerName} · ${formatBytes(record.size)}',
+              '${isSent ? s.t('发送至', '傳送至', 'To') : s.t('接收自', '接收自', 'From')} ${record.peerName} · ${formatBytes(record.size)}',
               style: const TextStyle(fontSize: 12, color: Colors.white70),
             ),
           ],
         ),
         actions: <Widget>[
           IconButton(
-            tooltip: '转发到其他设备',
+            tooltip: s.t('转发到其他设备', '轉發到其他裝置', 'Forward to Device'),
             icon: const Icon(Icons.forward_to_inbox_rounded),
             onPressed: () async {
               Navigator.of(context).pop();
@@ -1429,7 +1506,7 @@ class _ImagePreviewPage extends StatelessWidget {
             },
           ),
           IconButton(
-            tooltip: '删除记录',
+            tooltip: s.t('删除记录', '刪除記錄', 'Delete Record'),
             icon: const Icon(Icons.delete_outline_rounded),
             onPressed: () async {
               final deleted = await onDelete();
@@ -1439,7 +1516,7 @@ class _ImagePreviewPage extends StatelessWidget {
             },
           ),
           IconButton(
-            tooltip: '分享或保存到相册',
+            tooltip: s.t('分享或保存到相册', '分享或儲存到相簿', 'Share or Save to Photos'),
             icon: const Icon(Icons.ios_share_rounded),
             onPressed: () async {
               final f = File(record.filePath);

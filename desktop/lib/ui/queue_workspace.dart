@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/models/models.dart';
 import '../core/protocol/path_expander.dart';
 import '../core/protocol/path_safety.dart';
+import '../l10n/app_strings.dart';
 import '../state/desktop_controller.dart';
 import 'app_theme.dart';
 
@@ -14,6 +15,7 @@ class QueueWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.s;
     final tasks = controller.transfers;
     final activeCount = controller.activeTransferCount;
 
@@ -29,15 +31,19 @@ class QueueWorkspace extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Text(
-                    '传输队列',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                  Text(
+                    s.t('传输队列', '傳輸佇列', 'Transfer Queue'),
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     tasks.isEmpty
-                        ? '暂无传输任务'
-                        : '进行中 $activeCount 项 · 共 ${tasks.length} 项（并发上限 ${controller.maxConcurrent}）',
+                        ? s.t('暂无传输任务', '暫無傳輸任務', 'No transfers yet')
+                        : s.t(
+                            '进行中 $activeCount 项 · 共 ${tasks.length} 项（并发上限 ${controller.maxConcurrent}）',
+                            '進行中 $activeCount 項 · 共 ${tasks.length} 項（並發上限 ${controller.maxConcurrent}）',
+                            '$activeCount active · ${tasks.length} total (max ${controller.maxConcurrent})',
+                          ),
                     style: TextStyle(
                       fontSize: 13,
                       color: AppTheme.mutedText(context),
@@ -49,20 +55,20 @@ class QueueWorkspace extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: activeCount == 0 ? null : controller.pauseAll,
                 icon: const Icon(Icons.pause_rounded, size: 16),
-                label: const Text('全部暂停'),
+                label: Text(s.t('全部暂停', '全部暫停', 'Pause All')),
               ),
               const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: activeCount == 0 ? null : controller.resumeAll,
                 icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                label: const Text('全部继续'),
+                label: Text(s.t('全部继续', '全部繼續', 'Resume All')),
               ),
               const SizedBox(width: 8),
               TextButton(
                 onPressed: tasks.any((t) => !t.isActive)
                     ? controller.clearCompletedTransfers
                     : null,
-                child: const Text('清除已完成'),
+                child: Text(s.t('清除已完成', '清除已完成', 'Clear Finished')),
               ),
             ],
           ),
@@ -79,16 +85,20 @@ class QueueWorkspace extends StatelessWidget {
                           color: AppTheme.mutedText(context),
                         ),
                         const SizedBox(height: 10),
-                        const Text(
-                          '队列为空',
-                          style: TextStyle(
+                        Text(
+                          s.t('队列为空', '佇列為空', 'Queue is Empty'),
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '发送或接收的任务会排在这里，支持随时暂停、继续或取消。',
+                          s.t(
+                            '发送或接收的任务会排在这里，支持随时暂停、继续或取消。',
+                            '傳送或接收的任務會排在這裡，支援隨時暫停、繼續或取消。',
+                            'Outgoing and incoming tasks appear here with pause, resume, and cancel controls.',
+                          ),
                           style: TextStyle(
                             fontSize: 13,
                             color: AppTheme.mutedText(context),
@@ -109,16 +119,17 @@ class QueueWorkspace extends StatelessWidget {
   }
 
   Widget _buildTaskRow(BuildContext context, ActiveTransfer task) {
+    final s = context.s;
     final isSend = task.direction == TransferDirection.send;
     final percent = (task.progress * 100).round();
     final statusLabel = switch (task.status) {
-      TransferStatus.queued => '排队中',
-      TransferStatus.waiting => '等待对方确认',
-      TransferStatus.transferring => '传输中',
-      TransferStatus.paused => '已暂停',
-      TransferStatus.completed => '已完成',
-      TransferStatus.canceled => '已取消',
-      TransferStatus.failed => task.errorMessage ?? '失败',
+      TransferStatus.queued => s.t('排队中', '排隊中', 'Queued'),
+      TransferStatus.waiting => s.t('等待对方确认', '等待對方確認', 'Waiting'),
+      TransferStatus.transferring => s.t('传输中', '傳輸中', 'Transferring'),
+      TransferStatus.paused => s.t('已暂停', '已暫停', 'Paused'),
+      TransferStatus.completed => s.t('已完成', '已完成', 'Completed'),
+      TransferStatus.canceled => s.t('已取消', '已取消', 'Canceled'),
+      TransferStatus.failed => task.errorMessage ?? s.t('失败', '失敗', 'Failed'),
     };
 
     return SurfaceCard(
@@ -200,7 +211,7 @@ class QueueWorkspace extends StatelessWidget {
                     ),
                     const SizedBox(width: 16),
                     Text(
-                      '速度：${formatSpeed(task.bytesPerSecond)}',
+                      '${s.t('速度', '速度', 'Speed')}: ${formatSpeed(task.bytesPerSecond)}',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppTheme.mutedText(context),
@@ -208,7 +219,7 @@ class QueueWorkspace extends StatelessWidget {
                     ),
                     const SizedBox(width: 16),
                     Text(
-                      '剩余：${formatEta(task.etaSeconds)}',
+                      '${s.t('剩余', '剩餘', 'ETA')}: ${formatEta(task.etaSeconds)}',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppTheme.mutedText(context),
@@ -225,20 +236,20 @@ class QueueWorkspace extends StatelessWidget {
               task.status == TransferStatus.transferring)
             CircleActionButton(
               icon: Icons.pause_rounded,
-              tooltip: '暂停',
+              tooltip: s.t('暂停', '暫停', 'Pause'),
               onPressed: () => controller.pauseTransfer(task.transferId),
             ),
           if (isSend && task.viaLdx && task.status == TransferStatus.paused)
             CircleActionButton(
               icon: Icons.play_arrow_rounded,
-              tooltip: '继续',
+              tooltip: s.t('继续', '繼續', 'Resume'),
               onPressed: () => controller.resumeTransfer(task.transferId),
             ),
           if (task.isActive) ...<Widget>[
             const SizedBox(width: 8),
             CircleActionButton(
               icon: Icons.close_rounded,
-              tooltip: '取消',
+              tooltip: s.cancel,
               onPressed: () => controller.cancelTransfer(task.transferId),
             ),
           ],
