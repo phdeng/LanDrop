@@ -10,110 +10,66 @@ import '../constants.dart';
 import '../models/models.dart';
 import 'electron_migrator.dart';
 
-/// 桌面端配置与历史持久化（1:1 覆盖 Electron Settings / MessageStore / ContentHistoryStore）。
+/// 桌面端配置与历史持久化：
+/// 直接原生读写与 Electron 100% 兼容的数据目录（`settings.json`、`messages.json`、`content-history.json`），
+/// 彻底继承原 Electron 桌面端全部数据并支持在设置页一键定位数据存储位置。
 class DesktopStorage {
-  static const _keyDeviceId = 'landrop_desktop_device_id';
-  static const _keyDeviceName = 'landrop_desktop_device_name';
-  static const _keyDownloadDir = 'landrop_desktop_download_dir';
-  static const _keyAutoAccept = 'landrop_desktop_auto_accept';
-  static const _keyOpenAtLogin = 'landrop_desktop_open_at_login';
-  static const _keyScreenshotShortcut = 'landrop_desktop_screenshot_shortcut';
-  static const _keyMaxConcurrent = 'landrop_desktop_max_concurrent';
   static const _keyThemeMode = 'landrop_desktop_theme_mode';
   static const _keyLanguage = 'landrop_desktop_language';
   static const _keyViewModes = 'landrop_desktop_view_modes';
-  static const _keyMessages = 'landrop_desktop_messages_v1';
-  static const _keyFileHistory = 'landrop_desktop_file_history_v1';
-  static const _keyElectronMigratedV1 = 'landrop_desktop_electron_migrated_v1';
 
   static const int _maxMessages = 200;
   static const int _maxFileHistory = 400;
   static const _uuid = Uuid();
 
   SharedPreferences? _prefs;
-  String? _defaultDownloadDir;
+  String _dataDir = '';
+  String _defaultDownloadDir = '';
+  Map<String, dynamic> _settings = <String, dynamic>{};
 
-  Future<void> init({String? electronSourceDirOverride}) async {
+  String get dataDir => _dataDir;
+
+  Future<void> init({String? dataDirOverride}) async {
     _prefs = await SharedPreferences.getInstance();
-    await _migrateFromElectronIfNeeded(overrideDir: electronSourceDirOverride);
-    if (_prefs!.getString(_keyDeviceId) == null) {
-      await _prefs!.setString(_keyDeviceId, _uuid.v4());
-    }
-    final savedName = _prefs!.getString(_keyDeviceName);
-    if (savedName == null || savedName == 'LanDrop 桌面端') {
-      final host = Platform.localHostname.replaceAll('.local', '').trim();
-      await _prefs!.setString(
-        _keyDeviceName,
-        host.isNotEmpty ? host : 'LanDrop Desktop',
-      );
-    }
     _defaultDownloadDir = await _resolveDefaultDownloadDir();
+    _dataDir = dataDirOverride ?? await _resolveDataDir();
+    Directory(_dataDir).createSync(recursive: true);
+
+    _settings = _loadSettingsJson();
+    var dirty = false;
+
+    if ((_settings['deviceId']?.toString().trim() ?? '').isEmpty) {
+      _settings['deviceId'] = _uuid.v4();
+      dirty = true;
+    }
+    final rawName = _settings['deviceName']?.toString().trim() ?? '';
+    if (rawName.isEmpty || rawName == 'LanDrop 桌面端') {
+      final host = Platform.localHostname.replaceAll('.local', '').trim();
+      _settings['deviceName'] = host.isNotEmpty ? host : 'LanDrop Desktop';
+      dirty = true;
+    }
+    if ((_settings['downloadDir']?.toString().trim() ?? '').isEmpty) {
+      _settings['downloadDir'] = _defaultDownloadDir;
+      dirty = true;
+    }
+
+    if (dirty) {
+      _saveSettingsJson();
+    }
   }
 
-  /// 首次运行自动继承原 Electron 桌面端数据（只读无损、幂等合并）。
-  Future<void> _migrateFromElectronIfNeeded({String? overrideDir}) async {
-    final prefs = _prefs;
-    if (prefs == null) return;
-    if (prefs.getBool(_keyElectronMigratedV1) == true) return;
-
-    final snapshot = ElectronMigrator.detectAndRead(overrideDir: overrideDir);
-    if (snapshot == null) {
-      await prefs.setBool(_keyElectronMigratedV1, true);
-      return;
+  Future<String> _resolveDataDir() async {
+    final candidates = ElectronMigrator.candidateUserDataDirs();
+    for (final dir in candidates) {
+      if (Directory(dir).existsSync()) {
+        return dir;
+      }
     }
-
-    if (snapshot.deviceId != null) {
-      await prefs.setString(_keyDeviceId, snapshot.deviceId!);
+    if (candidates.isNotEmpty) {
+      return candidates.first;
     }
-    if (snapshot.deviceName != null) {
-      await prefs.setString(_keyDeviceName, snapshot.deviceName!);
-    }
-    if (snapshot.downloadDir != null) {
-      await prefs.setString(_keyDownloadDir, snapshot.downloadDir!);
-    }
-    if (snapshot.autoAccept != null && prefs.getBool(_keyAutoAccept) == null) {
-      await prefs.setBool(_keyAutoAccept, snapshot.autoAccept!);
-    }
-    if (snapshot.openAtLogin != null && prefs.getBool(_keyOpenAtLogin) == null) {
-      await prefs.setBool(_keyOpenAtLogin, snapshot.openAtLogin!);
-    }
-    if (snapshot.screenshotShortcutEnabled != null &&
-        prefs.getBool(_keyScreenshotShortcut) == null) {
-      await prefs.setBool(
-        _keyScreenshotShortcut,
-        snapshot.screenshotShortcutEnabled!,
-      );
-    }
-    if (snapshot.maxConcurrentTransfers != null &&
-        prefs.getInt(_keyMaxConcurrent) == null) {
-      await prefs.setInt(_keyMaxConcurrent, snapshot.maxConcurrentTransfers!);
-    }
-
-    if (snapshot.messages.isNotEmpty) {
-      final mergedMsgs = ElectronMigrator.mergeMessages(
-        existing: loadMessages(),
-        imported: snapshot.messages,
-        cap: _maxMessages,
-      );
-      await prefs.setString(
-        _keyMessages,
-        jsonEncode(mergedMsgs.map((e) => e.toJson()).toList()),
-      );
-    }
-
-    if (snapshot.fileHistory.isNotEmpty) {
-      final mergedFiles = ElectronMigrator.mergeFileHistory(
-        existing: loadFileHistory(),
-        imported: snapshot.fileHistory,
-        cap: _maxFileHistory,
-      );
-      await prefs.setString(
-        _keyFileHistory,
-        jsonEncode(mergedFiles.map((e) => e.toJson()).toList()),
-      );
-    }
-
-    await prefs.setBool(_keyElectronMigratedV1, true);
+    final support = await getApplicationSupportDirectory();
+    return p.join(support.path, 'landrop');
   }
 
   Future<String> _resolveDefaultDownloadDir() async {
@@ -125,16 +81,38 @@ class DesktopStorage {
     return dir.path;
   }
 
+  File get _settingsFile => File(p.join(_dataDir, 'settings.json'));
+  File get _messagesFile => File(p.join(_dataDir, 'messages.json'));
+  File get _historyFile => File(p.join(_dataDir, 'content-history.json'));
+
+  Map<String, dynamic> _loadSettingsJson() {
+    if (!_settingsFile.existsSync()) return <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(_settingsFile.readAsStringSync());
+      if (decoded is Map<String, dynamic>) {
+        return Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  void _saveSettingsJson() {
+    try {
+      Directory(_dataDir).createSync(recursive: true);
+      const encoder = JsonEncoder.withIndent('  ');
+      _settingsFile.writeAsStringSync(encoder.convert(_settings));
+    } catch (_) {}
+  }
+
   LocalIdentity getIdentity() {
-    final id = _prefs?.getString(_keyDeviceId) ?? _uuid.v4();
-    final name = _prefs?.getString(_keyDeviceName) ?? 'LanDrop Desktop';
-    // 平台标识与 Electron Node process.platform 保持 1:1 一致（darwin/win32/linux）
+    final id = (_settings['deviceId']?.toString().trim() ?? '');
+    final name = (_settings['deviceName']?.toString().trim() ?? '');
     final platform = Platform.isMacOS
         ? 'darwin'
         : (Platform.isWindows ? 'win32' : 'linux');
     return LocalIdentity(
-      id: id,
-      name: name,
+      id: id.isNotEmpty ? id : _uuid.v4(),
+      name: name.isNotEmpty ? name : 'LanDrop Desktop',
       platform: platform,
       appVersion: LanDropConstants.appVersion,
     );
@@ -143,60 +121,97 @@ class DesktopStorage {
   Future<void> setDeviceName(String name) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
-    await _prefs?.setString(_keyDeviceName, trimmed);
+    _settings['deviceName'] = trimmed;
+    _saveSettingsJson();
   }
 
   String getDownloadDir() {
-    final custom = _prefs?.getString(_keyDownloadDir);
-    if (custom != null && custom.trim().isNotEmpty) return custom;
-    return _defaultDownloadDir ?? '';
+    final custom = _settings['downloadDir']?.toString().trim() ?? '';
+    if (custom.isNotEmpty) return custom;
+    return _defaultDownloadDir;
   }
 
   Future<void> setDownloadDir(String dirPath) async {
     if (dirPath.trim().isEmpty) return;
     Directory(dirPath).createSync(recursive: true);
-    await _prefs?.setString(_keyDownloadDir, dirPath);
+    _settings['downloadDir'] = dirPath;
+    _saveSettingsJson();
   }
 
-  bool getAutoAccept() => _prefs?.getBool(_keyAutoAccept) ?? false;
-  Future<void> setAutoAccept(bool v) async =>
-      _prefs?.setBool(_keyAutoAccept, v);
+  bool getAutoAccept() => _settings['autoAccept'] == true;
+  Future<void> setAutoAccept(bool v) async {
+    _settings['autoAccept'] = v;
+    _saveSettingsJson();
+  }
 
-  bool getOpenAtLogin() => _prefs?.getBool(_keyOpenAtLogin) ?? false;
-  Future<void> setOpenAtLogin(bool v) async =>
-      _prefs?.setBool(_keyOpenAtLogin, v);
+  bool getOpenAtLogin() => _settings['openAtLogin'] == true;
+  Future<void> setOpenAtLogin(bool v) async {
+    _settings['openAtLogin'] = v;
+    _saveSettingsJson();
+  }
 
-  bool getScreenshotShortcutEnabled() =>
-      _prefs?.getBool(_keyScreenshotShortcut) ?? true;
-  Future<void> setScreenshotShortcutEnabled(bool v) async =>
-      _prefs?.setBool(_keyScreenshotShortcut, v);
+  bool getScreenshotShortcutEnabled() {
+    final v = _settings['screenshotShortcutEnabled'];
+    return v is bool ? v : true;
+  }
+
+  Future<void> setScreenshotShortcutEnabled(bool v) async {
+    _settings['screenshotShortcutEnabled'] = v;
+    _saveSettingsJson();
+  }
 
   int getMaxConcurrent() {
-    final v = _prefs?.getInt(_keyMaxConcurrent) ??
-        LanDropConstants.defaultConcurrentTransfers;
+    final raw = _settings['maxConcurrentTransfers'];
+    final v = raw is num
+        ? raw.toInt()
+        : LanDropConstants.defaultConcurrentTransfers;
     return v.clamp(1, LanDropConstants.maxConcurrentTransfers);
   }
 
-  Future<void> setMaxConcurrent(int v) async => _prefs?.setInt(
-        _keyMaxConcurrent,
-        v.clamp(1, LanDropConstants.maxConcurrentTransfers),
-      );
+  Future<void> setMaxConcurrent(int v) async {
+    _settings['maxConcurrentTransfers'] =
+        v.clamp(1, LanDropConstants.maxConcurrentTransfers);
+    _saveSettingsJson();
+  }
 
-  String getThemeMode() => _prefs?.getString(_keyThemeMode) ?? 'system';
-  Future<void> setThemeMode(String mode) async =>
-      _prefs?.setString(_keyThemeMode, mode);
+  String getThemeMode() =>
+      _settings['themeMode']?.toString() ??
+      _prefs?.getString(_keyThemeMode) ??
+      'system';
 
-  String getLanguage() => _prefs?.getString(_keyLanguage) ?? 'system';
-  Future<void> setLanguage(String code) async =>
-      _prefs?.setString(_keyLanguage, code);
+  Future<void> setThemeMode(String mode) async {
+    _settings['themeMode'] = mode;
+    _saveSettingsJson();
+    await _prefs?.setString(_keyThemeMode, mode);
+  }
+
+  String getLanguage() =>
+      _settings['language']?.toString() ??
+      _prefs?.getString(_keyLanguage) ??
+      'system';
+
+  Future<void> setLanguage(String code) async {
+    _settings['language'] = code;
+    _saveSettingsJson();
+    await _prefs?.setString(_keyLanguage, code);
+  }
 
   Map<String, bool> getHistoryGridModes() {
-    final raw = _prefs?.getString(_keyViewModes);
     final defaults = <String, bool>{
       'files': false,
       'images': true,
       'texts': false,
     };
+    final fromSettings = _settings['historyGridModes'];
+    if (fromSettings is Map<String, dynamic>) {
+      for (final key in defaults.keys) {
+        if (fromSettings[key] is bool) {
+          defaults[key] = fromSettings[key] as bool;
+        }
+      }
+      return defaults;
+    }
+    final raw = _prefs?.getString(_keyViewModes);
     if (raw == null || raw.isEmpty) return defaults;
     try {
       final decoded = jsonDecode(raw);
@@ -209,21 +224,72 @@ class DesktopStorage {
     return defaults;
   }
 
-  Future<void> setHistoryGridModes(Map<String, bool> modes) async =>
-      _prefs?.setString(_keyViewModes, jsonEncode(modes));
+  Future<void> setHistoryGridModes(Map<String, bool> modes) async {
+    _settings['historyGridModes'] = modes;
+    _saveSettingsJson();
+    await _prefs?.setString(_keyViewModes, jsonEncode(modes));
+  }
+
+  // ---- 直接读写 Electron 兼容 messages.json ----
 
   List<TextMessageRecord> loadMessages() {
-    final raw = _prefs?.getString(_keyMessages);
-    if (raw == null || raw.isEmpty) return <TextMessageRecord>[];
+    if (!_messagesFile.existsSync()) return <TextMessageRecord>[];
     try {
-      final list = jsonDecode(raw) as List<dynamic>;
-      return list
-          .whereType<Map<String, dynamic>>()
-          .map(TextMessageRecord.fromJson)
-          .toList();
+      final decoded = jsonDecode(_messagesFile.readAsStringSync());
+      if (decoded is! List<dynamic>) return <TextMessageRecord>[];
+      final items = <TextMessageRecord>[];
+      for (var i = 0; i < decoded.length; i++) {
+        final entry = decoded[i];
+        if (entry is! Map<String, dynamic>) continue;
+        final text = (entry['text'] ?? '').toString();
+        if (text.isEmpty) continue;
+        final rawDir = (entry['dir'] ?? entry['direction'] ?? 'recv').toString();
+        final direction = switch (rawDir) {
+          'sent' => 'sent',
+          'self' => 'self',
+          _ => 'received',
+        };
+        final peerName =
+            (entry['name'] ?? entry['peerName'] ?? 'Unknown Device').toString();
+        final ts = (entry['at'] ?? entry['timestampMs']);
+        final timestampMs =
+            ts is num ? ts.toInt() : DateTime.now().millisecondsSinceEpoch;
+        final id = (entry['id']?.toString().trim() ?? '');
+        items.add(
+          TextMessageRecord(
+            id: id.isNotEmpty ? id : 'msg-$timestampMs-$i',
+            direction: direction,
+            peerName: peerName.isEmpty ? 'Unknown Device' : peerName,
+            text: text,
+            timestampMs: timestampMs,
+          ),
+        );
+      }
+      items.sort((a, b) => b.timestampMs.compareTo(a.timestampMs));
+      return items;
     } catch (_) {
       return <TextMessageRecord>[];
     }
+  }
+
+  void _saveMessages(List<TextMessageRecord> descendingItems) {
+    try {
+      Directory(_dataDir).createSync(recursive: true);
+      // 保持与 Electron 相同的正序（旧 -> 新）落盘，并兼容 dir/name/text/at 字段
+      final ascending = descendingItems.reversed.toList();
+      final payload = ascending
+          .map(
+            (m) => <String, dynamic>{
+              'id': m.id,
+              'dir': m.direction == 'received' ? 'recv' : m.direction,
+              'name': m.peerName,
+              'text': m.text,
+              'at': m.timestampMs,
+            },
+          )
+          .toList();
+      _messagesFile.writeAsStringSync(jsonEncode(payload));
+    } catch (_) {}
   }
 
   Future<List<TextMessageRecord>> addMessage(TextMessageRecord record) async {
@@ -232,36 +298,84 @@ class DesktopStorage {
     if (list.length > _maxMessages) {
       list.removeRange(_maxMessages, list.length);
     }
-    await _prefs?.setString(
-      _keyMessages,
-      jsonEncode(list.map((e) => e.toJson()).toList()),
-    );
+    _saveMessages(list);
     return list;
   }
 
   Future<List<TextMessageRecord>> deleteMessagesByIds(Set<String> ids) async {
     final remaining = loadMessages().where((m) => !ids.contains(m.id)).toList();
-    await _prefs?.setString(
-      _keyMessages,
-      jsonEncode(remaining.map((e) => e.toJson()).toList()),
-    );
+    _saveMessages(remaining);
     return remaining;
   }
 
-  Future<void> clearMessages() async => _prefs?.remove(_keyMessages);
+  Future<void> clearMessages() async => _saveMessages(const <TextMessageRecord>[]);
+
+  // ---- 直接读写 Electron 兼容 content-history.json ----
 
   List<FileHistoryRecord> loadFileHistory() {
-    final raw = _prefs?.getString(_keyFileHistory);
-    if (raw == null || raw.isEmpty) return <FileHistoryRecord>[];
+    if (!_historyFile.existsSync()) return <FileHistoryRecord>[];
     try {
-      final list = jsonDecode(raw) as List<dynamic>;
-      return list
-          .whereType<Map<String, dynamic>>()
-          .map(FileHistoryRecord.fromJson)
-          .toList();
+      final decoded = jsonDecode(_historyFile.readAsStringSync());
+      if (decoded is! List<dynamic>) return <FileHistoryRecord>[];
+      final items = <FileHistoryRecord>[];
+      for (var i = 0; i < decoded.length; i++) {
+        final entry = decoded[i];
+        if (entry is! Map<String, dynamic>) continue;
+        final filePath = (entry['path'] ?? entry['filePath'] ?? '').toString();
+        final rawName = (entry['name'] ?? entry['fileName'] ?? '').toString();
+        final fileName = rawName.isNotEmpty ? rawName : p.basename(filePath);
+        if (fileName.isEmpty) continue;
+        final rawDir = (entry['direction'] ?? 'recv').toString();
+        final direction = switch (rawDir) {
+          'sent' => 'sent',
+          'self' => 'self',
+          _ => 'received',
+        };
+        final peerName = (entry['peerName'] ?? 'Unknown Device').toString();
+        final size = (entry['size'] is num) ? (entry['size'] as num).toInt() : 0;
+        final ts = entry['at'] ?? entry['timestampMs'];
+        final timestampMs =
+            ts is num ? ts.toInt() : DateTime.now().millisecondsSinceEpoch;
+        final id = (entry['id']?.toString().trim() ?? '');
+        items.add(
+          FileHistoryRecord(
+            id: id.isNotEmpty ? id : 'file-$timestampMs-$i',
+            direction: direction,
+            peerName: peerName.isEmpty ? 'Unknown Device' : peerName,
+            fileName: fileName,
+            filePath: filePath,
+            size: size,
+            timestampMs: timestampMs,
+          ),
+        );
+      }
+      items.sort((a, b) => b.timestampMs.compareTo(a.timestampMs));
+      return items;
     } catch (_) {
       return <FileHistoryRecord>[];
     }
+  }
+
+  void _saveFileHistory(List<FileHistoryRecord> descendingItems) {
+    try {
+      Directory(_dataDir).createSync(recursive: true);
+      final ascending = descendingItems.reversed.toList();
+      final payload = ascending
+          .map(
+            (f) => <String, dynamic>{
+              'id': f.id,
+              'direction': f.direction == 'received' ? 'recv' : f.direction,
+              'peerName': f.peerName,
+              'name': f.fileName,
+              'path': f.filePath,
+              'size': f.size,
+              'kind': f.isImage ? 'screenshot' : 'file',
+              'at': f.timestampMs,
+            },
+          )
+          .toList();
+      _historyFile.writeAsStringSync(jsonEncode(payload));
+    } catch (_) {}
   }
 
   Future<List<FileHistoryRecord>> addFileHistory(
@@ -272,10 +386,7 @@ class DesktopStorage {
     if (list.length > _maxFileHistory) {
       list.removeRange(_maxFileHistory, list.length);
     }
-    await _prefs?.setString(
-      _keyFileHistory,
-      jsonEncode(list.map((e) => e.toJson()).toList()),
-    );
+    _saveFileHistory(list);
     return list;
   }
 
@@ -297,10 +408,7 @@ class DesktopStorage {
         } catch (_) {}
       }
     }
-    await _prefs?.setString(
-      _keyFileHistory,
-      jsonEncode(remaining.map((e) => e.toJson()).toList()),
-    );
+    _saveFileHistory(remaining);
     return remaining;
   }
 
@@ -310,15 +418,12 @@ class DesktopStorage {
     final remaining = loadFileHistory()
         .where((item) => item.isImage != imagesOnly)
         .toList();
-    await _prefs?.setString(
-      _keyFileHistory,
-      jsonEncode(remaining.map((e) => e.toJson()).toList()),
-    );
+    _saveFileHistory(remaining);
     return remaining;
   }
 
   Future<void> clearAllHistory() async {
-    await _prefs?.remove(_keyMessages);
-    await _prefs?.remove(_keyFileHistory);
+    _saveMessages(const <TextMessageRecord>[]);
+    _saveFileHistory(const <FileHistoryRecord>[]);
   }
 }

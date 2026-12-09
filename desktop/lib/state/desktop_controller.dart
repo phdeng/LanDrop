@@ -114,6 +114,7 @@ class DesktopController extends ChangeNotifier {
 
   LocalIdentity get identity => _storage.getIdentity();
   String get downloadDir => _storage.getDownloadDir();
+  String get dataDir => _storage.dataDir;
   List<String> get localIps => _localIps;
   int get httpPort => _httpServer.port;
   int get ldxPort => _ldxServer.port;

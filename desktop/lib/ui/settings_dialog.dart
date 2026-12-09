@@ -281,6 +281,47 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                       ),
                     ),
                     _GroupDivider(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  s.t('数据存储位置', '資料儲存位置', 'Data Storage Folder'),
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  c.dataDir,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppTheme.mutedText(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          OutlinedButton(
+                            onPressed: () =>
+                                DesktopIntegration.openPath(c.dataDir),
+                            child: Text(s.t('定位打开', '定位開啟', 'Reveal')),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _GroupDivider(),
                     _SwitchRow(
                       title: s.t('自动接收文件与图片', '自動接收檔案與圖片', 'Auto-Accept Files & Images'),
                       subtitle: s.t(
