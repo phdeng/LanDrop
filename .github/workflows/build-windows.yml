@@ -1,3 +1,4 @@
+# Windows 独立构建与 Release 更新工作流（产出 Inno Setup .exe 安装程序）
 name: Build Windows Installer
 
 on:

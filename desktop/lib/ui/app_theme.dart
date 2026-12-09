@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 /// LanDrop 桌面端 Apple macOS Sequoia 原生视觉系统：
@@ -66,6 +68,14 @@ class AppTheme {
 
   static Color cardColor(BuildContext context) => recessedBg(context);
 
+  /// 平台原生清晰字体：Windows 默认使用 Microsoft YaHei UI + Segoe UI，避免中文回退宋体发虚。
+  static String? get _platformFontFamily =>
+      Platform.isWindows ? 'Microsoft YaHei UI' : null;
+
+  static List<String> get _platformFontFallback => Platform.isWindows
+      ? const <String>['Segoe UI', 'Microsoft YaHei']
+      : const <String>['PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC'];
+
   static ThemeData light() {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: primaryBlue,
@@ -76,6 +86,8 @@ class AppTheme {
     );
     return ThemeData(
       useMaterial3: true,
+      fontFamily: _platformFontFamily,
+      fontFamilyFallback: _platformFontFallback,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: lightCanvas,
       dividerColor: Colors.black.withValues(alpha: 0.08),
@@ -137,6 +149,8 @@ class AppTheme {
     );
     return ThemeData(
       useMaterial3: true,
+      fontFamily: _platformFontFamily,
+      fontFamilyFallback: _platformFontFallback,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: darkCanvas,
       dividerColor: Colors.white.withValues(alpha: 0.085),

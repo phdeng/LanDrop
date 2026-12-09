@@ -94,25 +94,15 @@ class _SidebarPanelState extends State<SidebarPanel> {
                 ),
                 child: Row(
                   children: <Widget>[
-                    if (!Platform.isMacOS) ...<Widget>[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(5),
-                        child: Image.asset(
-                          'assets/app-icon.png',
-                          width: 20,
-                          height: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 7),
+                    if (!Platform.isMacOS)
                       Text(
-                        'LanDrop',
+                        s.t('设备', '裝置', 'Devices'),
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.primaryText(context),
+                          color: AppTheme.mutedText(context),
                         ),
                       ),
-                    ],
                     const Spacer(),
                     CircleActionButton(
                       icon: Icons.add_rounded,
