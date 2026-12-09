@@ -1,0 +1,58 @@
+# 旧版 Electron 备份（不纳入本仓库）
+desktop_electron_backup/
+
+# 打包输出与临时目录
+dist/
+out/
+tmp/
+MeanFlow-Gemini-Prompt.md
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+*.iml
+
+# Flutter / Dart 产物与缓存
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/build/
+**/coverage/
+**/.pub-cache/
+**/.pub/
+
+# Android / Gradle
+**/android/.gradle/
+**/android/local.properties
+**/android/captures/
+**/android/gradlew.bat.bak
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+
+# iOS / macOS / CocoaPods / Xcode
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/App.framework
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/macos/Pods/
+**/macos/Flutter/ephemeral/
+**/macos/Flutter/GeneratedPluginRegistrant.swift
+**/macos/Runner.xcworkspace/xcuserdata/
+**/ios/Runner.xcworkspace/xcuserdata/
+**/xcuserdata/
+
+# Linux / Windows ephemeral
+**/linux/flutter/ephemeral/
+**/windows/flutter/ephemeral/
+
+# Node（兜底）
+node_modules/

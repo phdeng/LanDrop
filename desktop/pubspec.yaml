@@ -1,0 +1,36 @@
+name: landrop_desktop
+description: LanDrop macOS / Windows / Linux 局域网文件传输桌面端（Flutter 重构版，1:1 兼容 lan-drop/1 与 ldx/1 协议）
+publish_to: 'none'
+version: 2.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  crypto: ^3.0.6
+  path: ^1.9.0
+  uuid: ^4.5.1
+  shared_preferences: ^2.3.3
+  path_provider: ^2.1.5
+  file_picker: ^8.1.6
+  desktop_drop: ^0.5.0
+  pasteboard: ^0.4.0
+  window_manager: ^0.4.3
+  tray_manager: ^0.3.1
+  hotkey_manager: ^0.2.3
+  launch_at_startup: ^0.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/app-icon.png
+    - assets/tray.png
+    - assets/trayTemplate.png

@@ -1,0 +1,1472 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../core/models/models.dart';
+import '../core/protocol/path_safety.dart';
+import '../state/landrop_controller.dart';
+import 'app_theme.dart';
+
+/// 分类历史页：胶囊分段切换器、列表/网格切换、一键转发、单条删除与多选批量删除。
+class HistoryScreen extends StatefulWidget {
+  const HistoryScreen({super.key, required this.controller});
+
+  final LanDropController controller;
+
+  @override
+  State<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends State<HistoryScreen> {
+  static const List<({String key, String label})> _tabs =
+      <({String key, String label})>[
+    (key: 'files', label: '文件'),
+    (key: 'images', label: '图片'),
+    (key: 'texts', label: '文本'),
+  ];
+
+  int _tabIndex = 1; // 默认展示视觉感最好的图片分页，或按用户随时切换
+  late final PageController _pageController;
+  bool _selectionMode = false;
+  final Set<String> _selectedIds = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(initialPage: _tabIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  String get _currentTabKey => _tabs[_tabIndex].key;
+
+  List<String> _currentTabAllIds(
+    List<FileHistoryRecord> docs,
+    List<FileHistoryRecord> images,
+    List<TextMessageRecord> messages,
+  ) {
+    switch (_currentTabKey) {
+      case 'files':
+        return docs.map((e) => e.id).toList();
+      case 'images':
+        return images.map((e) => e.id).toList();
+      case 'texts':
+        return messages.map((e) => e.id).toList();
+      default:
+        return const <String>[];
+    }
+  }
+
+  void _switchTab(int index, {bool animatePage = true}) {
+    if (_tabIndex == index) return;
+    setState(() {
+      _tabIndex = index;
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+    if (animatePage && _pageController.hasClients) {
+      _pageController.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _enterSelectionMode([String? initialId]) {
+    setState(() {
+      _selectionMode = true;
+      if (initialId != null) _selectedIds.add(initialId);
+    });
+  }
+
+  void _exitSelectionMode() {
+    setState(() {
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleSelected(String id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  void _toggleSelectAll(List<String> allIds) {
+    setState(() {
+      if (_selectedIds.length >= allIds.length && allIds.isNotEmpty) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(allIds);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final messages = controller.messages;
+    final allFiles = controller.fileHistory;
+    final images = allFiles.where((f) => f.isImage).toList();
+    final docs = allFiles.where((f) => !f.isImage).toList();
+
+    final isGrid = controller.isHistoryGridMode(_currentTabKey);
+    final currentIds = _currentTabAllIds(docs, images, messages);
+    final allSelected =
+        currentIds.isNotEmpty && _selectedIds.length >= currentIds.length;
+
+    return Scaffold(
+      appBar: _selectionMode
+          ? AppBar(
+              leading: IconButton(
+                tooltip: '退出多选',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: _exitSelectionMode,
+              ),
+              title: Text(
+                '已选 ${_selectedIds.length} 项',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: currentIds.isEmpty
+                      ? null
+                      : () => _toggleSelectAll(currentIds),
+                  child: Text(allSelected ? '取消全选' : '全选'),
+                ),
+                const SizedBox(width: 8),
+              ],
+            )
+          : AppBar(
+              title: const Text('传输历史'),
+              actions: <Widget>[
+                CircleActionButton(
+                  icon: Icons.check_box_outlined,
+                  tooltip: '多选批量删除',
+                  onPressed:
+                      currentIds.isEmpty ? null : () => _enterSelectionMode(),
+                ),
+                const SizedBox(width: 8),
+                CircleActionButton(
+                  icon: isGrid
+                      ? Icons.view_list_rounded
+                      : Icons.grid_view_rounded,
+                  tooltip: isGrid ? '切换为列表视图' : '切换为网格视图',
+                  onPressed: () =>
+                      controller.toggleHistoryViewMode(_currentTabKey),
+                ),
+                const SizedBox(width: 16),
+              ],
+            ),
+      body: Stack(
+        children: <Widget>[
+          Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: _buildSegmentedTabs(context),
+              ),
+              Expanded(
+                child: PageView(
+                  controller: _pageController,
+                  onPageChanged: (idx) => _switchTab(idx, animatePage: false),
+                  children: <Widget>[
+                    _buildFilesTab(
+                      context,
+                      docs,
+                      controller.isHistoryGridMode('files'),
+                    ),
+                    _buildImagesTab(
+                      context,
+                      images,
+                      controller.isHistoryGridMode('images'),
+                    ),
+                    _buildTextsTab(
+                      context,
+                      messages,
+                      controller.isHistoryGridMode('texts'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_selectionMode)
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: 102,
+              child: SafeArea(
+                top: false,
+                child: LiquidGlass(
+                  borderRadius: 22,
+                  blurSigma: 20,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    children: <Widget>[
+                      Text(
+                        '已选 ${_selectedIds.length} / ${currentIds.length}',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const Spacer(),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Theme.of(context).colorScheme.error,
+                          foregroundColor:
+                              Theme.of(context).colorScheme.onError,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _selectedIds.isEmpty
+                            ? null
+                            : () => _confirmBatchDelete(context),
+                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                        label: Text('删除所选 (${_selectedIds.length})'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 液态滑块分段切换器（弹性胶囊滑块）。
+  Widget _buildSegmentedTabs(BuildContext context) {
+    return LiquidSegmentedControl(
+      labels: _tabs.map((t) => t.label).toList(),
+      selectedIndex: _tabIndex,
+      onChanged: _switchTab,
+    );
+  }
+
+  // ---- 文件分页 ----
+
+  Widget _buildFilesTab(
+    BuildContext context,
+    List<FileHistoryRecord> items,
+    bool isGrid,
+  ) {
+    if (items.isEmpty) {
+      return _buildEmptyPlaceholder(
+        context,
+        Icons.folder_open_rounded,
+        '暂无文件传输记录',
+      );
+    }
+    final bottomPad = _selectionMode ? 172.0 : 112.0;
+
+    if (!isGrid) {
+      return ListView.builder(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
+        itemCount: items.length,
+        itemBuilder: (ctx, idx) {
+          final item = items[idx];
+          final isSent = item.direction == 'sent';
+          final selected = _selectedIds.contains(item.id);
+          final fileStyle = _fileTypeStyle(item.fileName);
+
+          return SurfaceCard(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            borderColor: _selectionMode && selected
+                ? AppTheme.primaryBlue
+                : null,
+            borderWidth: _selectionMode && selected ? 2 : 1,
+            onTap: _selectionMode
+                ? () => _toggleSelected(item.id)
+                : () => _showFileDetailSheet(ctx, item),
+            onLongPress:
+                _selectionMode ? null : () => _enterSelectionMode(item.id),
+            child: Row(
+              children: <Widget>[
+                if (_selectionMode) ...<Widget>[
+                  Icon(
+                    selected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: selected
+                        ? AppTheme.primaryBlue
+                        : AppTheme.mutedText(ctx),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: fileStyle.bg,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(fileStyle.icon, color: fileStyle.fg, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        item.fileName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${isSent ? '发送至' : '接收自'} ${item.peerName} · ${formatBytes(item.size)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.mutedText(ctx),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!_selectionMode) ...<Widget>[
+                  IconButton(
+                    tooltip: '转发',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.forward_to_inbox_rounded, size: 20),
+                    onPressed: () => _forwardFile(ctx, item),
+                  ),
+                  IconButton(
+                    tooltip: '分享',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.ios_share_rounded, size: 20),
+                    onPressed: () => _shareFile(ctx, item.filePath),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    return GridView.builder(
+      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+        childAspectRatio: 1.05,
+      ),
+      itemCount: items.length,
+      itemBuilder: (ctx, idx) {
+        final item = items[idx];
+        final isSent = item.direction == 'sent';
+        final selected = _selectedIds.contains(item.id);
+        final fileStyle = _fileTypeStyle(item.fileName);
+
+        return SurfaceCard(
+          padding: const EdgeInsets.all(14),
+          borderColor:
+              _selectionMode && selected ? AppTheme.primaryBlue : null,
+          borderWidth: _selectionMode && selected ? 2 : 1,
+          onTap: _selectionMode
+              ? () => _toggleSelected(item.id)
+              : () => _showFileDetailSheet(ctx, item),
+          onLongPress:
+              _selectionMode ? null : () => _enterSelectionMode(item.id),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: fileStyle.bg,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(fileStyle.icon, color: fileStyle.fg, size: 20),
+                  ),
+                  const Spacer(),
+                  if (_selectionMode)
+                    Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      color: selected
+                          ? AppTheme.primaryBlue
+                          : AppTheme.mutedText(ctx),
+                    )
+                  else ...<Widget>[
+                    IconButton(
+                      tooltip: '转发',
+                      visualDensity: VisualDensity.compact,
+                      icon:
+                          const Icon(Icons.forward_to_inbox_rounded, size: 18),
+                      onPressed: () => _forwardFile(ctx, item),
+                    ),
+                    IconButton(
+                      tooltip: '分享',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.ios_share_rounded, size: 18),
+                      onPressed: () => _shareFile(ctx, item.filePath),
+                    ),
+                  ],
+                ],
+              ),
+              const Spacer(),
+              Text(
+                item.fileName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${isSent ? '发给' : '来自'} ${item.peerName} · ${formatBytes(item.size)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.mutedText(ctx),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ---- 图片分页 ----
+
+  Widget _buildImagesTab(
+    BuildContext context,
+    List<FileHistoryRecord> items,
+    bool isGrid,
+  ) {
+    if (items.isEmpty) {
+      return _buildEmptyPlaceholder(
+        context,
+        Icons.photo_library_outlined,
+        '暂无图片传输记录',
+      );
+    }
+    final bottomPad = _selectionMode ? 172.0 : 112.0;
+
+    if (!isGrid) {
+      return ListView.builder(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
+        itemCount: items.length,
+        itemBuilder: (ctx, idx) {
+          final item = items[idx];
+          final file = item.filePath.isNotEmpty ? File(item.filePath) : null;
+          final exists = file != null && file.existsSync();
+          final isSent = item.direction == 'sent';
+          final selected = _selectedIds.contains(item.id);
+
+          return SurfaceCard(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            borderColor:
+                _selectionMode && selected ? AppTheme.primaryBlue : null,
+            borderWidth: _selectionMode && selected ? 2 : 1,
+            onTap: _selectionMode
+                ? () => _toggleSelected(item.id)
+                : () => _openImagePreview(ctx, item, exists),
+            onLongPress:
+                _selectionMode ? null : () => _enterSelectionMode(item.id),
+            child: Row(
+              children: <Widget>[
+                if (_selectionMode) ...<Widget>[
+                  Icon(
+                    selected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: selected
+                        ? AppTheme.primaryBlue
+                        : AppTheme.mutedText(ctx),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: exists
+                        ? Image.file(
+                            file,
+                            fit: BoxFit.cover,
+                            cacheWidth: 180,
+                            errorBuilder: (_, __, ___) =>
+                                const Icon(Icons.broken_image_outlined),
+                          )
+                        : Container(
+                            color: AppTheme.borderColor(ctx),
+                            child: const Icon(Icons.broken_image_outlined),
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        item.fileName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${isSent ? '发送至' : '接收自'} ${item.peerName} · ${formatBytes(item.size)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.mutedText(ctx),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!_selectionMode) ...<Widget>[
+                  IconButton(
+                    tooltip: '转发',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.forward_to_inbox_rounded, size: 20),
+                    onPressed: () => _forwardFile(ctx, item),
+                  ),
+                  IconButton(
+                    tooltip: '分享',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.ios_share_rounded, size: 20),
+                    onPressed: () => _shareFile(ctx, item.filePath),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    return GridView.builder(
+      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+      ),
+      itemCount: items.length,
+      itemBuilder: (ctx, idx) {
+        final item = items[idx];
+        final file = item.filePath.isNotEmpty ? File(item.filePath) : null;
+        final exists = file != null && file.existsSync();
+        final isSent = item.direction == 'sent';
+        final selected = _selectedIds.contains(item.id);
+
+        return Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: _selectionMode && selected
+                ? Border.all(color: AppTheme.primaryBlue, width: 3)
+                : null,
+            boxShadow: AppTheme.isDark(ctx)
+                ? null
+                : <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Material(
+              color: AppTheme.cardColor(ctx),
+              child: InkWell(
+                onTap: _selectionMode
+                    ? () => _toggleSelected(item.id)
+                    : () => _openImagePreview(ctx, item, exists),
+                onLongPress:
+                    _selectionMode ? null : () => _enterSelectionMode(item.id),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    if (exists)
+                      Hero(
+                        tag: 'history_img_${item.id}',
+                        child: Image.file(
+                          file,
+                          fit: BoxFit.cover,
+                          cacheWidth: 420,
+                          errorBuilder: (_, __, ___) => const Center(
+                            child: Icon(Icons.broken_image_outlined, size: 30),
+                          ),
+                        ),
+                      )
+                    else
+                      const Center(
+                        child: Icon(Icons.broken_image_outlined, size: 30),
+                      ),
+                    if (_selectionMode)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? AppTheme.primaryBlue
+                                : Colors.black45,
+                            shape: BoxShape.circle,
+                          ),
+                          padding: const EdgeInsets.all(3),
+                          child: Icon(
+                            selected
+                                ? Icons.check_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                        ),
+                      )
+                    else
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Material(
+                          color: Colors.black45,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => _forwardFile(ctx, item),
+                            child: const Padding(
+                              padding: EdgeInsets.all(5),
+                              child: Icon(
+                                Icons.send_rounded,
+                                size: 13,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 5,
+                        ),
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: <Color>[Colors.transparent, Colors.black87],
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              isSent
+                                  ? Icons.arrow_forward_rounded
+                                  : Icons.arrow_back_rounded,
+                              size: 11,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 3),
+                            Expanded(
+                              child: Text(
+                                item.peerName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ---- 文本分页 ----
+
+  Widget _buildTextsTab(
+    BuildContext context,
+    List<TextMessageRecord> items,
+    bool isGrid,
+  ) {
+    if (items.isEmpty) {
+      return _buildEmptyPlaceholder(
+        context,
+        Icons.chat_bubble_outline_rounded,
+        '暂无文本消息记录',
+      );
+    }
+    final bottomPad = _selectionMode ? 172.0 : 112.0;
+
+    if (!isGrid) {
+      return ListView.builder(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
+        itemCount: items.length,
+        itemBuilder: (ctx, idx) =>
+            _buildTextCard(ctx, items[idx], compact: false),
+      );
+    }
+
+    return GridView.builder(
+      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+        childAspectRatio: 0.95,
+      ),
+      itemCount: items.length,
+      itemBuilder: (ctx, idx) => _buildTextCard(ctx, items[idx], compact: true),
+    );
+  }
+
+  Widget _buildTextCard(
+    BuildContext context,
+    TextMessageRecord msg, {
+    required bool compact,
+  }) {
+    final isSent = msg.direction == 'sent';
+    final selected = _selectedIds.contains(msg.id);
+
+    return SurfaceCard(
+      margin: compact ? EdgeInsets.zero : const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      borderColor: _selectionMode && selected ? AppTheme.primaryBlue : null,
+      borderWidth: _selectionMode && selected ? 2 : 1,
+      onTap: _selectionMode ? () => _toggleSelected(msg.id) : null,
+      onLongPress: _selectionMode ? null : () => _enterSelectionMode(msg.id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isSent
+                      ? AppTheme.primaryBlue.withValues(alpha: 0.12)
+                      : AppTheme.emerald.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${isSent ? '发给' : '来自'} ${msg.peerName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isSent ? AppTheme.primaryBlue : AppTheme.emerald,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              if (_selectionMode)
+                Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  size: 20,
+                  color: selected
+                      ? AppTheme.primaryBlue
+                      : AppTheme.mutedText(context),
+                )
+              else ...<Widget>[
+                IconButton(
+                  tooltip: '转发',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.forward_to_inbox_rounded, size: 18),
+                  onPressed: () => _forwardText(context, msg.text),
+                ),
+                IconButton(
+                  tooltip: '复制',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.copy_rounded, size: 17),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: msg.text));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('已复制到剪贴板')),
+                    );
+                  },
+                ),
+                IconButton(
+                  tooltip: '删除',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  onPressed: () =>
+                      _confirmDeleteMessages(context, <String>{msg.id}),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (compact)
+            Expanded(
+              child: Text(
+                msg.text,
+                maxLines: 6,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14, height: 1.45),
+              ),
+            )
+          else if (_selectionMode)
+            Text(msg.text, style: const TextStyle(fontSize: 14.5, height: 1.5))
+          else
+            SelectableText(
+              msg.text,
+              style: const TextStyle(fontSize: 14.5, height: 1.5),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyPlaceholder(
+    BuildContext context,
+    IconData icon,
+    String text,
+  ) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 90),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: AppTheme.cardColor(context),
+                shape: BoxShape.circle,
+                border: Border.all(color: AppTheme.borderColor(context)),
+              ),
+              child: Icon(icon, size: 28, color: AppTheme.mutedText(context)),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              text,
+              style: TextStyle(
+                fontSize: 14,
+                color: AppTheme.mutedText(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---- 删除 / 转发 / 详情 / 预览逻辑 ----
+
+  Future<void> _confirmBatchDelete(BuildContext context) async {
+    final ids = Set<String>.from(_selectedIds);
+    if (ids.isEmpty) return;
+    if (_currentTabKey == 'texts') {
+      final deleted = await _confirmDeleteMessages(context, ids);
+      if (deleted && mounted) _exitSelectionMode();
+    } else {
+      final deleted = await _confirmDeleteFiles(context, ids);
+      if (deleted && mounted) _exitSelectionMode();
+    }
+  }
+
+  Future<bool> _confirmDeleteMessages(
+    BuildContext context,
+    Set<String> ids,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ids.length == 1 ? '删除这条文本记录？' : '删除选中的 ${ids.length} 条文本？'),
+        content: const Text('删除后无法恢复。'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return false;
+    await widget.controller.deleteMessages(ids);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已删除 ${ids.length} 条文本记录')),
+      );
+    }
+    return true;
+  }
+
+  Future<bool> _confirmDeleteFiles(
+    BuildContext context,
+    Set<String> ids,
+  ) async {
+    final result = await showDialog<({bool confirmed, bool deleteLocal})>(
+      context: context,
+      builder: (_) => _DeleteFileConfirmDialog(count: ids.length),
+    );
+    if (result == null || !result.confirmed) return false;
+    await widget.controller.deleteFileHistory(
+      ids,
+      deleteLocalFiles: result.deleteLocal,
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.deleteLocal
+                ? '已删除 ${ids.length} 条记录及对应本地文件'
+                : '已删除 ${ids.length} 条历史记录',
+          ),
+        ),
+      );
+    }
+    return true;
+  }
+
+  void _openImagePreview(
+    BuildContext context,
+    FileHistoryRecord item,
+    bool exists,
+  ) {
+    if (!exists) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('原图片已被移除或不存在')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _ImagePreviewPage(
+          record: item,
+          onForward: () => _forwardFile(context, item),
+          onDelete: () => _confirmDeleteFiles(context, <String>{item.id}),
+        ),
+      ),
+    );
+  }
+
+  Future<PeerDevice?> _pickTargetPeer(
+    BuildContext context,
+    String title,
+  ) async {
+    final peers = widget.controller.peers;
+    if (peers.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('当前没有可用的局域网设备，请先在设备页扫描或添加')),
+        );
+      }
+      return null;
+    }
+
+    return showModalBottomSheet<PeerDevice>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '选择要转发的目标设备',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppTheme.mutedText(ctx),
+                ),
+              ),
+              const SizedBox(height: 14),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 300),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: peers.length,
+                  itemBuilder: (_, idx) {
+                    final peer = peers[idx];
+                    final style = AppTheme.platformStyle(peer.platform);
+                    return SurfaceCard(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      onTap: () => Navigator.of(ctx).pop(peer),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: style.bg,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(style.icon, color: style.fg, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  peer.name,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  '${peer.platformLabel} · ${peer.host}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.mutedText(ctx),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right_rounded),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _forwardFile(
+    BuildContext context,
+    FileHistoryRecord item,
+  ) async {
+    if (item.filePath.isEmpty || !File(item.filePath).existsSync()) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('原文件不存在，无法转发')),
+        );
+      }
+      return;
+    }
+    final peer = await _pickTargetPeer(context, '转发 ${item.fileName}');
+    if (peer == null) return;
+    final err =
+        await widget.controller.sendFiles(peer, <String>[item.filePath]);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(err ?? '已转发 ${item.fileName} 至 ${peer.name}')),
+    );
+  }
+
+  Future<void> _forwardText(BuildContext context, String text) async {
+    final peer = await _pickTargetPeer(context, '转发文本内容');
+    if (peer == null) return;
+    final err = await widget.controller.sendText(peer, text);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(err ?? '已转发文本至 ${peer.name}')),
+    );
+  }
+
+  Future<void> _showFileDetailSheet(
+    BuildContext context,
+    FileHistoryRecord item,
+  ) async {
+    final exists =
+        item.filePath.isNotEmpty && File(item.filePath).existsSync();
+    final locationHint = Platform.isIOS
+        ? '「文件」App → 我的 iPhone → LanDrop'
+        : item.filePath;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                item.fileName,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${item.direction == 'sent' ? '发送至' : '接收自'} ${item.peerName} · ${formatBytes(item.size)}',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppTheme.mutedText(ctx),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.isDark(ctx)
+                      ? const Color(0xFF0D1117)
+                      : const Color(0xFFF4F6FA),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      exists ? '保存位置：$locationHint' : '状态：原文件已被移除或不存在',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (exists && item.filePath.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        item.filePath,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppTheme.mutedText(ctx),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: <Widget>[
+                  IconButton.outlined(
+                    tooltip: '删除记录',
+                    color: Theme.of(ctx).colorScheme.error,
+                    onPressed: () async {
+                      Navigator.of(ctx).pop();
+                      await _confirmDeleteFiles(context, <String>{item.id});
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: exists
+                          ? () {
+                              Navigator.of(ctx).pop();
+                              _forwardFile(context, item);
+                            }
+                          : null,
+                      icon: const Icon(Icons.forward_to_inbox_rounded, size: 18),
+                      label: const Text('转发'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppTheme.primaryBlue,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: exists
+                          ? () {
+                              Navigator.of(ctx).pop();
+                              _shareFile(context, item.filePath);
+                            }
+                          : null,
+                      icon: const Icon(Icons.ios_share_rounded, size: 18),
+                      label: const Text('打开 / 分享'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _shareFile(BuildContext context, String filePath) async {
+    if (filePath.isEmpty || !File(filePath).existsSync()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('文件已被移除或不存在')),
+      );
+      return;
+    }
+    await Share.shareXFiles(<XFile>[XFile(filePath)]);
+  }
+
+  static ({IconData icon, Color bg, Color fg}) _fileTypeStyle(String name) {
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.pdf')) {
+      return (
+        icon: Icons.picture_as_pdf_rounded,
+        bg: const Color(0xFFFEE2E2),
+        fg: const Color(0xFFDC2626),
+      );
+    }
+    if (lower.endsWith('.zip') ||
+        lower.endsWith('.rar') ||
+        lower.endsWith('.7z') ||
+        lower.endsWith('.tar') ||
+        lower.endsWith('.gz')) {
+      return (
+        icon: Icons.folder_zip_rounded,
+        bg: const Color(0xFFFEF3C7),
+        fg: const Color(0xFFD97706),
+      );
+    }
+    if (lower.endsWith('.mp4') ||
+        lower.endsWith('.mov') ||
+        lower.endsWith('.mkv')) {
+      return (
+        icon: Icons.movie_rounded,
+        bg: const Color(0xFFF3E8FF),
+        fg: const Color(0xFF7C3AED),
+      );
+    }
+    if (lower.endsWith('.mp3') ||
+        lower.endsWith('.wav') ||
+        lower.endsWith('.m4a')) {
+      return (
+        icon: Icons.music_note_rounded,
+        bg: const Color(0xFFCCFBF1),
+        fg: const Color(0xFF0D9488),
+      );
+    }
+    return (
+      icon: Icons.insert_drive_file_rounded,
+      bg: const Color(0xFFE0F2FE),
+      fg: const Color(0xFF2563EB),
+    );
+  }
+}
+
+/// 删除文件/图片历史确认弹窗（支持勾选是否同时删除本地文件）。
+class _DeleteFileConfirmDialog extends StatefulWidget {
+  const _DeleteFileConfirmDialog({required this.count});
+
+  final int count;
+
+  @override
+  State<_DeleteFileConfirmDialog> createState() =>
+      _DeleteFileConfirmDialogState();
+}
+
+class _DeleteFileConfirmDialogState extends State<_DeleteFileConfirmDialog> {
+  bool _deleteLocal = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = widget.count == 1
+        ? '删除这条历史记录？'
+        : '删除选中的 ${widget.count} 条记录？';
+    return AlertDialog(
+      title: Text(title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text('默认仅移除历史记录，保留已保存到手机上的原文件。'),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('同时删除本地文件'),
+            value: _deleteLocal,
+            onChanged: (v) => setState(() => _deleteLocal = v ?? false),
+          ),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(
+            (confirmed: false, deleteLocal: false),
+          ),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.error,
+            foregroundColor: Theme.of(context).colorScheme.onError,
+          ),
+          onPressed: () => Navigator.of(context).pop(
+            (confirmed: true, deleteLocal: _deleteLocal),
+          ),
+          child: const Text('删除'),
+        ),
+      ],
+    );
+  }
+}
+
+/// 全屏图片预览页，支持双指缩放、拖动、一键转发、删除与分享/保存到相册。
+class _ImagePreviewPage extends StatelessWidget {
+  const _ImagePreviewPage({
+    required this.record,
+    required this.onForward,
+    required this.onDelete,
+  });
+
+  final FileHistoryRecord record;
+  final Future<void> Function() onForward;
+  final Future<bool> Function() onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSent = record.direction == 'sent';
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black87,
+        foregroundColor: Colors.white,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              record.fileName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, color: Colors.white),
+            ),
+            Text(
+              '${isSent ? '发送至' : '接收自'} ${record.peerName} · ${formatBytes(record.size)}',
+              style: const TextStyle(fontSize: 12, color: Colors.white70),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          IconButton(
+            tooltip: '转发到其他设备',
+            icon: const Icon(Icons.forward_to_inbox_rounded),
+            onPressed: () async {
+              Navigator.of(context).pop();
+              await onForward();
+            },
+          ),
+          IconButton(
+            tooltip: '删除记录',
+            icon: const Icon(Icons.delete_outline_rounded),
+            onPressed: () async {
+              final deleted = await onDelete();
+              if (deleted && context.mounted) {
+                Navigator.of(context).pop();
+              }
+            },
+          ),
+          IconButton(
+            tooltip: '分享或保存到相册',
+            icon: const Icon(Icons.ios_share_rounded),
+            onPressed: () async {
+              final f = File(record.filePath);
+              if (!f.existsSync()) return;
+              await Share.shareXFiles(<XFile>[XFile(record.filePath)]);
+            },
+          ),
+        ],
+      ),
+      body: Center(
+        child: InteractiveViewer(
+          minScale: 0.5,
+          maxScale: 5.0,
+          child: Hero(
+            tag: 'history_img_${record.id}',
+            child: Image.file(
+              File(record.filePath),
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const Icon(
+                Icons.broken_image_outlined,
+                color: Colors.white54,
+                size: 64,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

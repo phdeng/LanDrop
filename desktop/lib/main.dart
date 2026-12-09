@@ -1,0 +1,474 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:tray_manager/tray_manager.dart';
+import 'package:window_manager/window_manager.dart';
+
+import 'core/constants.dart';
+import 'core/desktop/desktop_integration.dart';
+import 'core/protocol/path_expander.dart';
+import 'core/protocol/path_safety.dart';
+import 'state/desktop_controller.dart';
+import 'ui/app_theme.dart';
+import 'ui/history_workspace.dart';
+import 'ui/queue_workspace.dart';
+import 'ui/send_workspace.dart';
+import 'ui/settings_dialog.dart';
+import 'ui/sidebar_panel.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await DesktopIntegration.initWindow();
+  await DesktopIntegration.initTray();
+  runApp(const LanDropDesktopApp());
+}
+
+class LanDropDesktopApp extends StatefulWidget {
+  const LanDropDesktopApp({super.key});
+
+  @override
+  State<LanDropDesktopApp> createState() => _LanDropDesktopAppState();
+}
+
+class _LanDropDesktopAppState extends State<LanDropDesktopApp> {
+  final DesktopController _controller = DesktopController();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_controller.init());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (_, __) => MaterialApp(
+        title: 'LanDrop',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: _controller.themeMode,
+        themeAnimationDuration: const Duration(milliseconds: 180),
+        themeAnimationCurve: Curves.easeOutCubic,
+        home: _DesktopShell(controller: _controller),
+      ),
+    );
+  }
+}
+
+class _PasteImageIntent extends Intent {
+  const _PasteImageIntent();
+}
+
+class _DesktopShell extends StatefulWidget {
+  const _DesktopShell({required this.controller});
+
+  final DesktopController controller;
+
+  @override
+  State<_DesktopShell> createState() => _DesktopShellState();
+}
+
+class _DesktopShellState extends State<_DesktopShell>
+    with WindowListener, TrayListener {
+  int _navIndex = 0; // 0: 发送, 1: 传输, 2: 历史
+  String? _showingOfferId;
+  final GlobalKey<SendWorkspaceState> _sendKey = GlobalKey<SendWorkspaceState>();
+
+  @override
+  void initState() {
+    super.initState();
+    windowManager.addListener(this);
+    trayManager.addListener(this);
+    widget.controller.addListener(_onControllerChanged);
+    widget.controller.onToast = _showToast;
+  }
+
+  @override
+  void dispose() {
+    windowManager.removeListener(this);
+    trayManager.removeListener(this);
+    widget.controller.removeListener(_onControllerChanged);
+    widget.controller.onToast = null;
+    super.dispose();
+  }
+
+  @override
+  void onWindowClose() {
+    // 与 Electron 一致：点关闭按钮隐藏到系统托盘，保持后台接收文件。
+    unawaited(DesktopIntegration.hideWindow());
+  }
+
+  @override
+  void onTrayIconMouseDown() {
+    unawaited(DesktopIntegration.showAndFocusWindow());
+  }
+
+  @override
+  void onTrayIconRightMouseDown() {
+    unawaited(trayManager.popUpContextMenu());
+  }
+
+  @override
+  void onTrayMenuItemClick(MenuItem menuItem) {
+    switch (menuItem.key) {
+      case 'show':
+        unawaited(DesktopIntegration.showAndFocusWindow());
+      case 'screenshot':
+        unawaited(widget.controller.captureScreenshotToLocal());
+      case 'quit':
+        unawaited(DesktopIntegration.quitApp());
+    }
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _maybeShowOfferDialog();
+  }
+
+  void _showToast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+    );
+  }
+
+  void _maybeShowOfferDialog() {
+    final pending = widget.controller.currentPendingOffer;
+    if (pending == null) return;
+    if (_showingOfferId == pending.offer.transferId) return;
+    _showingOfferId = pending.offer.transferId;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final offer = pending.offer;
+      final accepted = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: Text('来自 ${offer.senderName} 的传输请求'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  '共 ${offer.files.length} 个文件，总计 ${formatBytes(offer.totalSize)}'
+                  '${offer.viaLdx ? '（LDX 断点续传）' : ''}',
+                ),
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: offer.files.length,
+                    itemBuilder: (_, idx) {
+                      final f = offer.files[idx];
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.insert_drive_file_outlined, size: 18),
+                        title: Text(
+                          f.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: Text(formatBytes(f.size)),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('拒绝'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryBlue),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('接收'),
+            ),
+          ],
+        ),
+      );
+      pending.respond(accepted == true);
+      if (mounted) {
+        _showingOfferId = null;
+        _maybeShowOfferDialog();
+      }
+    });
+  }
+
+  void _cycleThemeMode() {
+    final next = AppTheme.isDark(context) ? ThemeMode.light : ThemeMode.dark;
+    widget.controller.setThemeMode(next);
+  }
+
+  Brightness? _lastSyncedBrightness;
+
+  void _ensureWindowBrightnessSynced(BuildContext context) {
+    final current = Theme.of(context).brightness;
+    if (_lastSyncedBrightness != current) {
+      _lastSyncedBrightness = current;
+      unawaited(DesktopIntegration.syncWindowBrightness(current));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _ensureWindowBrightnessSynced(context);
+    final c = widget.controller;
+    final activeTasks = c.transfers.where((t) => t.isActive).toList();
+    final primaryTask = activeTasks.isNotEmpty ? activeTasks.first : null;
+
+    final navLabels = <String>[
+      '发送',
+      c.activeTransferCount > 0 ? '传输 (${c.activeTransferCount})' : '传输',
+      c.unreadTotal > 0 ? '历史 (${c.unreadTotal})' : '历史',
+    ];
+
+    return Shortcuts(
+      shortcuts: <ShortcutActivator, Intent>{
+        SingleActivator(
+          LogicalKeyboardKey.keyV,
+          meta: Platform.isMacOS,
+          control: !Platform.isMacOS,
+        ): const _PasteImageIntent(),
+      },
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          _PasteImageIntent: CallbackAction<_PasteImageIntent>(
+            onInvoke: (_) {
+              if (_navIndex == 0) {
+                unawaited(_sendKey.currentState?.handleClipboardPasteShortcut());
+              }
+              return null;
+            },
+          ),
+        },
+        child: Focus(
+          autofocus: true,
+          child: LiquidBackground(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Column(
+                children: <Widget>[
+                  // 顶部一体式可拖动导航栏（macOS 左侧为红黄绿交通灯预留空间，无缝融合液态背景）
+                  DragToMoveArea(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        Platform.isMacOS ? 82 : 18,
+                        Platform.isMacOS ? 12 : 14,
+                        18,
+                        12,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.asset(
+                              'assets/app-icon.png',
+                              width: 34,
+                              height: 34,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Row(
+                                children: <Widget>[
+                                  const Text(
+                                    'LanDrop',
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.primaryBlue
+                                          .withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: const Text(
+                                      'v${LanDropConstants.appVersion}',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.primaryBlue,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                c.localIps.isNotEmpty
+                                    ? '${c.localIps.first} · HTTP ${c.httpPort} · LDX ${c.ldxPort}'
+                                    : '正在获取局域网地址...',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppTheme.mutedText(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Spacer(),
+                          SizedBox(
+                            width: 300,
+                            child: LiquidSegmentedControl(
+                              labels: navLabels,
+                              selectedIndex: _navIndex,
+                              onChanged: (i) {
+                                setState(() => _navIndex = i);
+                                if (i == 2) c.clearUnread();
+                              },
+                            ),
+                          ),
+                          const Spacer(),
+                          LiquidTap(
+                            onTap: () =>
+                                DesktopIntegration.openPath(c.downloadDir),
+                            child: const LiquidGlass(
+                              borderRadius: 999,
+                              blurSigma: 14,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 9,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(Icons.folder_outlined, size: 17),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    '接收目录',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          CircleActionButton(
+                            icon: AppTheme.isDark(context)
+                                ? Icons.light_mode_rounded
+                                : Icons.dark_mode_rounded,
+                            tooltip: '切换浅色 / 深色模式',
+                            onPressed: _cycleThemeMode,
+                          ),
+                          const SizedBox(width: 8),
+                          CircleActionButton(
+                            icon: Icons.settings_rounded,
+                            tooltip: '设置',
+                            onPressed: () => showDialog<void>(
+                              context: context,
+                              builder: (_) => SettingsDialog(controller: c),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // 中间主区域：左侧常驻液态侧栏 + 右侧大工作区
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: Row(
+                        children: <Widget>[
+                          SidebarPanel(controller: c),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: IndexedStack(
+                              index: _navIndex,
+                              children: <Widget>[
+                                SendWorkspace(key: _sendKey, controller: c),
+                                QueueWorkspace(controller: c),
+                                HistoryWorkspace(controller: c),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // 底部液态状态栏
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+                    child: LiquidGlass(
+                      borderRadius: 16,
+                      blurSigma: 16,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: AppTheme.emerald,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Text(
+                            '局域网发现已开启（UDP 45671 · HTTP / LDX）',
+                            style: TextStyle(fontSize: 12.5),
+                          ),
+                          const Spacer(),
+                          if (primaryTask != null) ...<Widget>[
+                            Text(
+                              '${primaryTask.currentFileName} · ${(primaryTask.progress * 100).round()}% · ${formatSpeed(primaryTask.bytesPerSecond)}',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.primaryBlue,
+                              ),
+                            ),
+                          ] else
+                            Text(
+                              '暂无进行中的传输',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppTheme.mutedText(context),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

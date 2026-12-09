@@ -1,0 +1,18 @@
+<!--
+  在执行 `flutter create . --platforms=ios,android` 生成 Android 工程后，
+  将以下权限添加到 android/app/src/main/AndroidManifest.xml 的 <manifest> 根节点内，
+  并在 <application> 节点上添加 android:usesCleartextTraffic="true"。
+-->
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+<!-- Android 13+ 媒体读取权限 -->
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+
+<!-- Android 12 及以下存储权限 -->
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
