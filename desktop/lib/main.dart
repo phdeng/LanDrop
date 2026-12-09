@@ -291,131 +291,159 @@ class _DesktopShellState extends State<_DesktopShell>
               backgroundColor: Colors.transparent,
               body: Column(
                 children: <Widget>[
-                  // 顶部一体式可拖动导航栏（macOS 左侧为红黄绿交通灯预留空间，无缝融合液态背景）
+                  // 顶部一体式可拖动区域：macOS 顶部独立 24px 交通灯安全带，下方紧凑工具条与主内容区左右严格对齐
                   DragToMoveArea(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        Platform.isMacOS ? 82 : 18,
-                        Platform.isMacOS ? 12 : 14,
-                        18,
-                        12,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.asset(
-                              'assets/app-icon.png',
-                              width: 34,
-                              height: 34,
-                            ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (Platform.isMacOS) const SizedBox(height: 24),
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            18,
+                            Platform.isMacOS ? 4 : 10,
+                            18,
+                            8,
                           ),
-                          const SizedBox(width: 10),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Row(
                             children: <Widget>[
-                              Row(
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(7),
+                                child: Image.asset(
+                                  'assets/app-icon.png',
+                                  width: 26,
+                                  height: 26,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
-                                  const Text(
-                                    'LanDrop',
-                                    style: TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 1.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.primaryBlue
-                                          .withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: const Text(
-                                      'v${LanDropConstants.appVersion}',
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.primaryBlue,
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      const Text(
+                                        'LanDrop',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.15,
+                                        ),
                                       ),
+                                      const SizedBox(width: 5),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 1,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.primaryBlue
+                                              .withValues(alpha: 0.14),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: const Text(
+                                          'v${LanDropConstants.appVersion}',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.primaryBlue,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    c.localIps.isNotEmpty
+                                        ? '${c.localIps.first} · LDX ${c.ldxPort}'
+                                        : s.t('正在获取局域网地址...', '正在取得區域網路位址...', 'Detecting LAN address...'),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      height: 1.15,
+                                      color: AppTheme.mutedText(context),
                                     ),
                                   ),
                                 ],
                               ),
-                              Text(
-                                c.localIps.isNotEmpty
-                                    ? '${c.localIps.first} · HTTP ${c.httpPort} · LDX ${c.ldxPort}'
-                                    : s.t('正在获取局域网地址...', '正在取得區域網路位址...', 'Detecting LAN address...'),
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: AppTheme.mutedText(context),
+                              const Spacer(),
+                              SizedBox(
+                                width: 232,
+                                child: LiquidSegmentedControl(
+                                  labels: navLabels,
+                                  selectedIndex: _navIndex,
+                                  height: 28,
+                                  padding: 3,
+                                  fontSize: 12.5,
+                                  onChanged: (i) {
+                                    setState(() => _navIndex = i);
+                                    if (i == 2) c.clearUnread();
+                                  },
+                                ),
+                              ),
+                              const Spacer(),
+                              LiquidTap(
+                                onTap: () =>
+                                    DesktopIntegration.openPath(c.downloadDir),
+                                child: LiquidGlass(
+                                  borderRadius: 999,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 6,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      const Icon(
+                                        Icons.folder_outlined,
+                                        size: 14.5,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        s.t('接收目录', '接收目錄', 'Downloads'),
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              CircleActionButton(
+                                icon: AppTheme.isDark(context)
+                                    ? Icons.light_mode_rounded
+                                    : Icons.dark_mode_rounded,
+                                tooltip: s.t('切换浅色 / 深色模式', '切換淺色 / 深色模式', 'Toggle Light / Dark Mode'),
+                                size: 30,
+                                iconSize: 15,
+                                onPressed: _cycleThemeMode,
+                              ),
+                              const SizedBox(width: 6),
+                              CircleActionButton(
+                                icon: Icons.settings_rounded,
+                                tooltip: s.settings,
+                                size: 30,
+                                iconSize: 15,
+                                onPressed: () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) => SettingsDialog(controller: c),
                                 ),
                               ),
                             ],
                           ),
-                          const Spacer(),
-                          SizedBox(
-                            width: 300,
-                            child: LiquidSegmentedControl(
-                              labels: navLabels,
-                              selectedIndex: _navIndex,
-                              onChanged: (i) {
-                                setState(() => _navIndex = i);
-                                if (i == 2) c.clearUnread();
-                              },
-                            ),
-                          ),
-                          const Spacer(),
-                          LiquidTap(
-                            onTap: () =>
-                                DesktopIntegration.openPath(c.downloadDir),
-                            child: LiquidGlass(
-                              borderRadius: 999,
-                              blurSigma: 14,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 9,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  const Icon(Icons.folder_outlined, size: 17),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    s.t('接收目录', '接收目錄', 'Downloads'),
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          CircleActionButton(
-                            icon: AppTheme.isDark(context)
-                                ? Icons.light_mode_rounded
-                                : Icons.dark_mode_rounded,
-                            tooltip: s.t('切换浅色 / 深色模式', '切換淺色 / 深色模式', 'Toggle Light / Dark Mode'),
-                            onPressed: _cycleThemeMode,
-                          ),
-                          const SizedBox(width: 8),
-                          CircleActionButton(
-                            icon: Icons.settings_rounded,
-                            tooltip: s.settings,
-                            onPressed: () => showDialog<void>(
-                              context: context,
-                              builder: (_) => SettingsDialog(controller: c),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: AppTheme.borderColor(context)
+                              .withValues(alpha: 0.45),
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(height: 10),
 
                   // 中间主区域：左侧常驻液态侧栏 + 右侧大工作区
                   Expanded(

@@ -422,25 +422,33 @@ class LiquidSegmentedControl extends StatelessWidget {
     required this.labels,
     required this.selectedIndex,
     required this.onChanged,
+    this.height = 36,
+    this.fontSize = 13.5,
+    this.padding = 4,
   });
 
   final List<String> labels;
   final int selectedIndex;
   final ValueChanged<int> onChanged;
+  final double height;
+  final double fontSize;
+  final double padding;
 
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
     final count = labels.length;
     final alignX = count <= 1 ? 0.0 : -1.0 + (2.0 * selectedIndex / (count - 1));
+    final outerRadius = (height + padding * 2) / 2;
+    final innerRadius = height / 2;
 
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: EdgeInsets.all(padding),
       decoration: BoxDecoration(
         color: isDark
             ? const Color(0xFF0F172A).withValues(alpha: 0.84)
             : const Color(0xFFD5DFEE).withValues(alpha: 0.82),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(outerRadius),
         border: Border.all(
           color: isDark
               ? const Color(0xFF475569).withValues(alpha: 0.42)
@@ -451,7 +459,7 @@ class LiquidSegmentedControl extends StatelessWidget {
         builder: (ctx, constraints) {
           final itemWidth = constraints.maxWidth / count;
           return SizedBox(
-            height: 36,
+            height: height,
             child: Stack(
               children: <Widget>[
                 AnimatedAlign(
@@ -460,12 +468,12 @@ class LiquidSegmentedControl extends StatelessWidget {
                   curve: Curves.easeOutCubic,
                   child: Container(
                     width: itemWidth,
-                    height: 36,
+                    height: height,
                     decoration: BoxDecoration(
                       color: isDark
                           ? const Color(0xFF2563EB).withValues(alpha: 0.46)
                           : Colors.white,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(innerRadius),
                       border: Border.all(
                         color: isDark
                             ? const Color(0xFF60A5FA).withValues(alpha: 0.45)
@@ -493,7 +501,7 @@ class LiquidSegmentedControl extends StatelessWidget {
                           child: Text(
                             labels[i],
                             style: TextStyle(
-                              fontSize: 13.5,
+                              fontSize: fontSize,
                               fontWeight:
                                   active ? FontWeight.w700 : FontWeight.w500,
                               color: active
@@ -525,12 +533,16 @@ class CircleActionButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.loading = false,
+    this.size = 38,
+    this.iconSize = 19,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
   final bool loading;
+  final double size;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -543,18 +555,18 @@ class CircleActionButton extends StatelessWidget {
         child: LiquidGlass(
           borderRadius: 999,
           child: SizedBox(
-            width: 38,
-            height: 38,
+            width: size,
+            height: size,
             child: Center(
               child: loading
-                  ? const SizedBox(
-                      width: 17,
-                      height: 17,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                  ? SizedBox(
+                      width: iconSize - 2,
+                      height: iconSize - 2,
+                      child: const CircularProgressIndicator(strokeWidth: 2),
                     )
                   : Icon(
                       icon,
-                      size: 19,
+                      size: iconSize,
                       color: isDark
                           ? const Color(0xFFE2E8F0)
                           : const Color(0xFF1E293B),
