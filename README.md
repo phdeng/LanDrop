@@ -99,7 +99,7 @@ All local packaging scripts output release artifacts to `./dist/` in the reposit
 | Windows (x64) | `powershell -ExecutionPolicy Bypass -File .\scripts\package_windows.ps1` | `dist/LanDrop-*-Windows-x64.zip` |
 | Linux (x64/arm64) | `./scripts/package_linux.sh` | `dist/LanDrop-*-Linux-*.tar.gz` |
 
-> **Cloud Builds**: Push a `v*` tag or manually trigger **Actions → Build All Platforms** on GitHub to build macOS, Windows, Linux, and Android packages in parallel.
+> **Cloud Builds**: Push a `v*` tag or manually trigger **Actions → Build All Platforms** on GitHub to build macOS (`.dmg`), Windows (`.zip`), Linux (`.tar.gz`), Android (`.apk`), and unsigned iOS (`.ipa` for AltStore / SideStore / Sideloadly self-signing) in parallel.
 
 ## Wire Protocol Overview
 

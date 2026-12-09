@@ -99,7 +99,7 @@ flutter run
 | Windows (x64) | `powershell -ExecutionPolicy Bypass -File .\scripts\package_windows.ps1` | `dist/LanDrop-*-Windows-x64.zip` |
 | Linux (x64/arm64) | `./scripts/package_linux.sh` | `dist/LanDrop-*-Linux-*.tar.gz` |
 
-> **云端全平台自动打包**：推送 `v*` 标签或在 GitHub 仓库的 **Actions → Build All Platforms** 点击 **Run workflow**，即可在云端并行编译并下载 macOS、Windows、Linux、Android 四端测试包。
+> **云端全平台自动打包**：推送 `v*` 标签或在 GitHub 仓库的 **Actions → Build All Platforms** 点击 **Run workflow**，即可在云端并行编译并发布 macOS（`.dmg`）、Windows（`.zip`）、Linux（`.tar.gz`）、Android（`.apk`）以及未签名 iOS（`.ipa`，支持 AltStore / SideStore / Sideloadly 自签安装）五端测试包。
 
 ## 传输协议概览
 

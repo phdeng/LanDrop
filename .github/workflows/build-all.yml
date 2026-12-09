@@ -107,9 +107,35 @@ jobs:
           name: LanDrop-Android
           path: dist/LanDrop-*-Android.apk
 
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Build unsigned iOS app
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign
+      - name: Package unsigned iOS IPA
+        run: |
+          mkdir -p dist
+          VER=$(awk '/^version:/{split($2,a,"+"); print a[1]; exit}' mobile/pubspec.yaml)
+          STAGE=$(mktemp -d)
+          mkdir -p "$STAGE/Payload"
+          cp -R mobile/build/ios/iphoneos/Runner.app "$STAGE/Payload/Runner.app"
+          (cd "$STAGE" && zip -qry "$GITHUB_WORKSPACE/dist/LanDrop-${VER}-iOS-unsigned.ipa" Payload)
+          rm -rf "$STAGE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LanDrop-iOS
+          path: dist/LanDrop-*-iOS-unsigned.ipa
+
   release:
-    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.build-macos.result == 'success' || needs.build-windows.result == 'success' || needs.build-linux.result == 'success' || needs.build-android.result == 'success')
-    needs: [build-macos, build-windows, build-linux, build-android]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.build-macos.result == 'success' || needs.build-windows.result == 'success' || needs.build-linux.result == 'success' || needs.build-android.result == 'success' || needs.build-ios.result == 'success')
+    needs: [build-macos, build-windows, build-linux, build-android, build-ios]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
