@@ -22,9 +22,13 @@
 两端采用统一的 **Liquid Glass 液态玻璃** 视觉体系，支持浅色 / 深色 / 跟随系统模式切换：
 
 ### 桌面端（macOS / Windows / Linux）
-详细设计说明见 [桌面端高保真 UI 设计文档](docs/ui/desktop-ui-design.md)。
+遵循 Apple macOS Sequoia 原生通顶双栏 Split View 与全窗口单一分段铁律，详见 [桌面端全套四页高保真 UI 设计文档（V6）](docs/ui/desktop-ui-design.md)。
 
-![LanDrop 桌面端高保真 UI 设计稿](docs/ui/images/desktop-ui-mockup.jpg)
+| 发送页（浅色模式） | 历史记录页（深色 · Photos 风格） |
+| --- | --- |
+| ![LanDrop 桌面端发送页](docs/ui/images/desktop-v6-send.jpg) | ![LanDrop 桌面端历史深色页](docs/ui/images/desktop-v6-history-dark.jpg) |
+| **传输队列页** | **独立设置页** |
+| ![LanDrop 桌面端传输队列页](docs/ui/images/desktop-v6-queue.jpg) | ![LanDrop 桌面端独立设置页](docs/ui/images/desktop-v6-settings.jpg) |
 
 ### 移动端（iOS / Android）
 详细设计说明见 [移动端高保真 UI 设计文档](docs/ui/mobile-ui-design.md)。

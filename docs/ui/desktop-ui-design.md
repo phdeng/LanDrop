@@ -1,17 +1,17 @@
-# LanDrop 桌面端高保真 UI 视觉设计稿（Apple macOS Sequoia 原生风格）
+# LanDrop 桌面端全套四页高保真 UI 设计稿（V6 · Apple macOS Sequoia 原生风格）
 
-![LanDrop 桌面端 V5 苹果原生 Split-View 高保真设计稿](./images/desktop-ui-mockup.jpg)
+严格遵循 **Apple HIG「全窗口单一分段铁律（One-Segmented-Control Rule）」**：
+- 一级导航（本机与附近设备 + 底部「传输队列 / 历史记录 / 设置」）全部收归左侧 `240pt` 通顶侧边栏；
+- 右侧 `52pt` 无底线 Unified Toolbar 永远最多只保留当前页的 **1 组居中分段控件**，彻底消除双层分段打架与多余线框。
 
-## 核心设计要点
+## 1. 发送页（Light Mode）
+![LanDrop 桌面端发送页](./images/desktop-v6-send.jpg)
 
-1. **通顶双栏 Split View（零背景渐变、零多余线框）**
-   - 左侧 `240pt` 通顶柔和侧边栏（浅色 `#F3F3F5` / 深色 `#242426`），右侧通顶纯色主画布（浅色 `#FFFFFF` / 深色 `#1E1E1E`），全窗口仅保留中缝 1 条极细垂直发丝线。
-2. **无框 52pt Unified Toolbar**
-   - 取消顶栏底部横线，macOS 原生红黄绿窗口按钮自然融入左栏顶部，右侧仅放无框 `+` 手动 IP 连接按钮。
-   - 右栏顶栏完全融入主画布：左为上下文微标题，中为 macOS 原生分段控制器（发送 / 传输 / 历史），右为 3 个无框线性图标按钮（接收目录、深浅色切换、设置）。
-3. **去色块化的「本机」锚点与 Finder 柔和选中态**
-   - 本机信息自然融入侧栏首行（轻灰圆底图标 + 实心在线绿点 + 等宽数字 IP/LDX）。
-   - 设备列表采用 macOS 原生柔和圆角选中填充（浅色 `rgba(0,122,255,0.11)` + `#007AFF` 图标），摒弃生硬外框。
-4. **独立设置页面与极简状态条**
-   - 点击右上角设置图标直接在右侧主画布切换 Apple System Settings 分组风格独立设置页，不使用模态弹窗。
-   - 底部仅在右栏保留 `26pt` 极简状态条，保持左栏通底一体感。
+## 2. 历史记录页（Dark Mode · macOS Photos 纯图悬停风格）
+![LanDrop 桌面端历史记录深色页](./images/desktop-v6-history-dark.jpg)
+
+## 3. 传输队列页（Light Mode · Safari/Finder 下载清单风格）
+![LanDrop 桌面端传输队列页](./images/desktop-v6-queue.jpg)
+
+## 4. 独立设置页（Light Mode · System Settings 分组风格）
+![LanDrop 桌面端独立设置页](./images/desktop-v6-settings.jpg)

@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'core/constants.dart';
 import 'core/desktop/desktop_integration.dart';
 import 'core/protocol/path_expander.dart';
 import 'core/protocol/path_safety.dart';
@@ -88,10 +89,15 @@ class _DesktopShell extends StatefulWidget {
 
 class _DesktopShellState extends State<_DesktopShell>
     with WindowListener, TrayListener {
-  int _navIndex = 0; // 0: 发送, 1: 传输, 2: 历史, 3: 设置（独立页面）
-  int _lastContentTab = 0;
+  DesktopSection _section = DesktopSection.send;
+  int _sendMode = 0; // 0: 图片/截图, 1: 文本, 2: 文件
+  int _queueFilter = 0; // 0: 进行中, 1: 已完成
+  int _historyTab = 2; // 0: 消息, 1: 文件, 2: 图片
+  bool _historySelectionMode = false;
   String? _showingOfferId;
   final GlobalKey<SendWorkspaceState> _sendKey = GlobalKey<SendWorkspaceState>();
+  final GlobalKey<HistoryWorkspaceState> _historyKey =
+      GlobalKey<HistoryWorkspaceState>();
 
   @override
   void initState() {
@@ -257,23 +263,11 @@ class _DesktopShellState extends State<_DesktopShell>
     final primaryTask = activeTasks.isNotEmpty ? activeTasks.first : null;
     final peer = c.selectedPeer;
 
-    final navLabels = <String>[
-      s.t('发送', '傳送', 'Send'),
-      c.activeTransferCount > 0
-          ? '${s.t('传输', '傳輸', 'Queue')} (${c.activeTransferCount})'
-          : s.t('传输', '傳輸', 'Queue'),
-      c.unreadTotal > 0
-          ? '${s.t('历史', '歷史', 'History')} (${c.unreadTotal})'
-          : s.t('历史', '歷史', 'History'),
-    ];
-
-    final contextTitle = switch (_navIndex) {
-      0 => peer.isLocal
-          ? s.t('保存到本机', '儲存到本機', 'Save to This Device')
-          : s.t('发送到 ${peer.name}', '傳送到 ${peer.name}', 'Send to ${peer.name}'),
-      1 => s.t('传输队列', '傳輸佇列', 'Transfers'),
-      2 => s.t('历史记录', '歷史記錄', 'History'),
-      _ => s.settings,
+    final sectionIndex = switch (_section) {
+      DesktopSection.send => 0,
+      DesktopSection.queue => 1,
+      DesktopSection.history => 2,
+      DesktopSection.settings => 3,
     };
 
     return Shortcuts(
@@ -288,7 +282,10 @@ class _DesktopShellState extends State<_DesktopShell>
         actions: <Type, Action<Intent>>{
           _PasteImageIntent: CallbackAction<_PasteImageIntent>(
             onInvoke: (_) {
-              if (_navIndex == 0) {
+              if (_section == DesktopSection.send) {
+                if (_sendMode != 1) {
+                  setState(() => _sendMode = 0);
+                }
                 unawaited(_sendKey.currentState?.handleClipboardPasteShortcut());
               }
               return null;
@@ -301,13 +298,27 @@ class _DesktopShellState extends State<_DesktopShell>
             backgroundColor: AppTheme.canvasBg(context),
             body: Row(
               children: <Widget>[
-                // 左侧通顶通底 Apple 原生侧边栏（240px）
+                // 左侧通顶通底 Apple 原生侧边栏（240px，承载全部一级导航）
                 SidebarPanel(
                   controller: c,
-                  onPeerSelected: () {
-                    if (_navIndex == 3) {
-                      setState(() => _navIndex = 0);
-                    }
+                  activeSection: _section,
+                  onSelectSection: (next) {
+                    setState(() {
+                      _section = next;
+                      if (next != DesktopSection.history) {
+                        _historySelectionMode = false;
+                        _historyKey.currentState?.exitSelectionMode();
+                      }
+                    });
+                    if (next == DesktopSection.history) c.clearUnread();
+                  },
+                  onSelectPeer: (peerId) {
+                    c.selectPeer(peerId);
+                    setState(() {
+                      _section = DesktopSection.send;
+                      _historySelectionMode = false;
+                      _historyKey.currentState?.exitSelectionMode();
+                    });
                   },
                 ),
 
@@ -317,103 +328,36 @@ class _DesktopShellState extends State<_DesktopShell>
                   color: AppTheme.hairlineColor(context),
                 ),
 
-                // 右侧通顶通底纯色主画布（无卡片外框、无底线顶栏）
+                // 右侧通顶通底纯色主画布（全窗口严格遵守「单一分段铁律」）
                 Expanded(
                   child: Column(
                     children: <Widget>[
-                      // 52px 无底线 Unified Toolbar（左右等权 Expanded + 中间固定 216px，绝对居中且永不重叠）
-                      DragToMoveArea(
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: 52,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      contextTitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.primaryText(context),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                SizedBox(
-                                  width: 216,
-                                  child: LiquidSegmentedControl(
-                                    labels: navLabels,
-                                    selectedIndex: _navIndex == 3 ? -1 : _navIndex,
-                                    onChanged: (i) {
-                                      setState(() {
-                                        _navIndex = i;
-                                        _lastContentTab = i;
-                                      });
-                                      if (i == 2) c.clearUnread();
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: <Widget>[
-                                      CircleActionButton(
-                                        icon: Icons.folder_outlined,
-                                        tooltip: s.t('打开接收目录', '開啟接收目錄', 'Open Downloads'),
-                                        onPressed: () =>
-                                            DesktopIntegration.openPath(
-                                          c.downloadDir,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      CircleActionButton(
-                                        icon: isDark
-                                            ? Icons.light_mode_outlined
-                                            : Icons.dark_mode_outlined,
-                                        tooltip: s.t('切换浅色 / 深色模式', '切換淺色 / 深色模式', 'Toggle Light / Dark Mode'),
-                                        onPressed: _cycleThemeMode,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      CircleActionButton(
-                                        icon: Icons.settings_outlined,
-                                        tooltip: s.settings,
-                                        selected: _navIndex == 3,
-                                        onPressed: () {
-                                          setState(() {
-                                            if (_navIndex == 3) {
-                                              _navIndex = _lastContentTab;
-                                            } else {
-                                              _lastContentTab = _navIndex;
-                                              _navIndex = 3;
-                                            }
-                                          });
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                      _buildUnifiedToolbar(context, c, s, isDark, peer),
 
-                      // 主内容区（发送 / 传输 / 历史 / 独立设置页面）
+                      // 主内容区（发送 / 传输队列 / 历史记录 / 独立设置页）
                       Expanded(
                         child: IndexedStack(
-                          index: _navIndex,
+                          index: sectionIndex,
                           children: <Widget>[
-                            SendWorkspace(key: _sendKey, controller: c),
-                            QueueWorkspace(controller: c),
-                            HistoryWorkspace(controller: c),
+                            SendWorkspace(
+                              key: _sendKey,
+                              controller: c,
+                              modeIndex: _sendMode,
+                            ),
+                            QueueWorkspace(
+                              controller: c,
+                              filterIndex: _queueFilter,
+                            ),
+                            HistoryWorkspace(
+                              key: _historyKey,
+                              controller: c,
+                              tabIndex: _historyTab,
+                              onSelectionModeChanged: (v) {
+                                if (_historySelectionMode != v) {
+                                  setState(() => _historySelectionMode = v);
+                                }
+                              },
+                            ),
                             SettingsWorkspace(controller: c),
                           ],
                         ),
@@ -502,6 +446,321 @@ class _DesktopShellState extends State<_DesktopShell>
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 52px 无底线 Unified Toolbar：全窗口唯一分段控制器，按当前页面动态呈现对应上下文。
+  Widget _buildUnifiedToolbar(
+    BuildContext context,
+    DesktopController c,
+    AppStrings s,
+    bool isDark,
+    dynamic peer,
+  ) {
+    Widget leftTitle;
+    Widget? centerSegment;
+    List<Widget> rightActions;
+
+    switch (_section) {
+      case DesktopSection.send:
+        final title = peer.isLocal
+            ? s.t('保存到本机', '儲存到本機', 'Save to This Device')
+            : s.t('发送到 ${peer.name}', '傳送到 ${peer.name}', 'Send to ${peer.name}');
+        final sub = peer.isLocal
+            ? ''
+            : (peer.supportsLdx ? ' · LDX' : ' · HTTP');
+        leftTitle = Row(
+          children: <Widget>[
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.primaryText(context),
+                ),
+              ),
+            ),
+            if (sub.isNotEmpty)
+              Text(
+                sub,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppTheme.tertiaryText(context),
+                ),
+              ),
+          ],
+        );
+        centerSegment = SizedBox(
+          width: 234,
+          child: LiquidSegmentedControl(
+            labels: <String>[
+              s.t('图片 / 截图', '圖片 / 截圖', 'Images'),
+              s.t('文本', '文字', 'Text'),
+              s.t('文件', '檔案', 'Files'),
+            ],
+            selectedIndex: _sendMode,
+            onChanged: (i) => setState(() => _sendMode = i),
+          ),
+        );
+        rightActions = <Widget>[
+          CircleActionButton(
+            icon: Icons.folder_outlined,
+            tooltip: s.t('打开接收目录', '開啟接收目錄', 'Open Downloads'),
+            onPressed: () => DesktopIntegration.openPath(c.downloadDir),
+          ),
+          const SizedBox(width: 4),
+          CircleActionButton(
+            icon: isDark
+                ? Icons.light_mode_outlined
+                : Icons.dark_mode_outlined,
+            tooltip: s.t('切换浅色 / 深色模式', '切換淺色 / 深色模式', 'Toggle Light / Dark Mode'),
+            onPressed: _cycleThemeMode,
+          ),
+        ];
+
+      case DesktopSection.queue:
+        final activeCount = c.activeTransferCount;
+        leftTitle = Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              s.t('传输队列', '傳輸佇列', 'Transfers'),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.primaryText(context),
+              ),
+            ),
+            Text(
+              activeCount > 0
+                  ? s.t('$activeCount 项进行中', '$activeCount 項進行中', '$activeCount active')
+                  : s.t('暂无活跃任务', '暫無活躍任務', 'No active tasks'),
+              style: TextStyle(
+                fontSize: 11,
+                color: AppTheme.tertiaryText(context),
+              ),
+            ),
+          ],
+        );
+        centerSegment = SizedBox(
+          width: 164,
+          child: LiquidSegmentedControl(
+            labels: <String>[
+              s.t('进行中', '進行中', 'Active'),
+              s.t('已完成', '已完成', 'Completed'),
+            ],
+            selectedIndex: _queueFilter,
+            onChanged: (i) => setState(() => _queueFilter = i),
+          ),
+        );
+        rightActions = <Widget>[
+          if (_queueFilter == 0) ...<Widget>[
+            CircleActionButton(
+              icon: Icons.pause_circle_outline_rounded,
+              tooltip: s.t('全部暂停', '全部暫停', 'Pause All'),
+              onPressed: activeCount == 0 ? null : c.pauseAll,
+            ),
+            const SizedBox(width: 4),
+            CircleActionButton(
+              icon: Icons.play_circle_outline_rounded,
+              tooltip: s.t('全部继续', '全部繼續', 'Resume All'),
+              onPressed: activeCount == 0 ? null : c.resumeAll,
+            ),
+          ] else
+            CircleActionButton(
+              icon: Icons.delete_sweep_outlined,
+              tooltip: s.t('清除已完成', '清除已完成', 'Clear Finished'),
+              onPressed: c.transfers.any((t) => !t.isActive)
+                  ? c.clearCompletedTransfers
+                  : null,
+            ),
+        ];
+
+      case DesktopSection.history:
+        final imagesCount = c.fileHistory.where((f) => f.isImage).length;
+        final docsCount = c.fileHistory.where((f) => !f.isImage).length;
+        final tabKey = const <String>['texts', 'files', 'images'][_historyTab];
+        final isGrid = c.isHistoryGridMode(tabKey);
+        final subCount = switch (_historyTab) {
+          0 => s.t('${c.messages.length} 条消息', '${c.messages.length} 條訊息', '${c.messages.length} messages'),
+          1 => s.t('$docsCount 个文件', '$docsCount 個檔案', '$docsCount files'),
+          _ => s.t('$imagesCount 张图片', '$imagesCount 張圖片', '$imagesCount images'),
+        };
+        leftTitle = Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              s.t('历史记录', '歷史記錄', 'History'),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.primaryText(context),
+              ),
+            ),
+            Text(
+              subCount,
+              style: TextStyle(
+                fontSize: 11,
+                color: AppTheme.tertiaryText(context),
+              ),
+            ),
+          ],
+        );
+        centerSegment = SizedBox(
+          width: 210,
+          child: LiquidSegmentedControl(
+            labels: <String>[
+              s.t('消息', '訊息', 'Text'),
+              s.t('文件', '檔案', 'Files'),
+              s.t('图片', '圖片', 'Images'),
+            ],
+            selectedIndex: _historyTab,
+            onChanged: (i) {
+              setState(() {
+                _historyTab = i;
+                _historySelectionMode = false;
+              });
+              _historyKey.currentState?.exitSelectionMode();
+            },
+          ),
+        );
+        rightActions = _historySelectionMode
+            ? <Widget>[
+                TextButton(
+                  onPressed: () =>
+                      _historyKey.currentState?.toggleSelectAll(),
+                  child: Text(s.t('全选', '全選', 'Select All')),
+                ),
+                const SizedBox(width: 2),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                  onPressed: () =>
+                      _historyKey.currentState?.deleteSelected(context),
+                  child: Text(s.delete),
+                ),
+                const SizedBox(width: 2),
+                TextButton(
+                  onPressed: () {
+                    setState(() => _historySelectionMode = false);
+                    _historyKey.currentState?.exitSelectionMode();
+                  },
+                  child: Text(s.t('完成', '完成', 'Done')),
+                ),
+              ]
+            : <Widget>[
+                CircleActionButton(
+                  icon: isGrid
+                      ? Icons.view_list_rounded
+                      : Icons.grid_view_rounded,
+                  tooltip: isGrid
+                      ? s.t('切换列表视图', '切換清單檢視', 'Switch to List')
+                      : s.t('切换网格视图', '切換網格檢視', 'Switch to Grid'),
+                  onPressed: () => c.toggleHistoryViewMode(tabKey),
+                ),
+                const SizedBox(width: 4),
+                CircleActionButton(
+                  icon: Icons.check_circle_outline_rounded,
+                  tooltip: s.t('多选批量删除', '多選批次刪除', 'Batch Delete'),
+                  onPressed: () {
+                    setState(() => _historySelectionMode = true);
+                    _historyKey.currentState?.enterSelectionMode();
+                  },
+                ),
+                const SizedBox(width: 4),
+                PopupMenuButton<String>(
+                  tooltip: s.t('更多操作', '更多操作', 'More'),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.more_horiz_rounded,
+                    size: 18,
+                    color: isDark
+                        ? const Color(0xFFAEAEB2)
+                        : const Color(0xFF515154),
+                  ),
+                  onSelected: (value) {
+                    if (value == 'clear') {
+                      c.clearCurrentHistory(tabKey);
+                    }
+                  },
+                  itemBuilder: (_) => <PopupMenuEntry<String>>[
+                    PopupMenuItem<String>(
+                      value: 'clear',
+                      child: Text(
+                        s.t('清空当前分类', '清空目前分類', 'Clear Current Tab'),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ];
+
+      case DesktopSection.settings:
+        leftTitle = Text(
+          s.settings,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.primaryText(context),
+          ),
+        );
+        centerSegment = null;
+        rightActions = <Widget>[
+          CircleActionButton(
+            icon: isDark
+                ? Icons.light_mode_outlined
+                : Icons.dark_mode_outlined,
+            tooltip: s.t('切换浅色 / 深色模式', '切換淺色 / 深色模式', 'Toggle Light / Dark Mode'),
+            onPressed: _cycleThemeMode,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'v${LanDropConstants.appVersion}',
+            style: TextStyle(
+              fontSize: 11,
+              color: AppTheme.tertiaryText(context),
+            ),
+          ),
+        ];
+    }
+
+    return DragToMoveArea(
+      child: SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: leftTitle,
+                ),
+              ),
+              if (centerSegment != null) ...<Widget>[
+                const SizedBox(width: 12),
+                centerSegment,
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: rightActions,
+                ),
+              ),
+            ],
           ),
         ),
       ),

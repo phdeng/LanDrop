@@ -45,11 +45,15 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
         final shortcutHint =
             Platform.isMacOS ? 'Cmd + Shift + X' : 'Ctrl + Shift + X';
 
-        return Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: ListView(
+        return ColoredBox(
+          color: AppTheme.isDark(context)
+              ? AppTheme.darkCanvas
+              : const Color(0xFFF6F6F8),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 580),
+              child: ListView(
               padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
               children: <Widget>[
                 _SectionHeader(s.t('通用与身份', '一般與身份', 'General & Identity')),
@@ -385,6 +389,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                 ),
               ],
             ),
+            ),
           ),
         );
       },
@@ -420,9 +425,10 @@ class _SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.recessedBg(context),
+        color: isDark ? const Color(0xFF262628) : Colors.white,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: AppTheme.subtleHairline(context),

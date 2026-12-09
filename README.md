@@ -22,9 +22,13 @@ Automatically discovers nearby devices on the same LAN and transfers files, nest
 Both desktop and mobile share a unified **Liquid Glass** design language with Light / Dark / System theme support:
 
 ### Desktop (macOS / Windows / Linux)
-See the detailed design specification: [Desktop High-Fidelity UI Design](docs/ui/desktop-ui-design.md).
+Native macOS Sequoia Split-View design following Apple HIG's One-Segmented-Control rule. See full specs: [Desktop High-Fidelity UI Design (V6)](docs/ui/desktop-ui-design.md).
 
-![LanDrop Desktop High-Fidelity UI Mockup](docs/ui/images/desktop-ui-mockup.jpg)
+| Send Workspace (Light) | History Gallery (Dark) |
+| --- | --- |
+| ![LanDrop Desktop Send](docs/ui/images/desktop-v6-send.jpg) | ![LanDrop Desktop History Dark](docs/ui/images/desktop-v6-history-dark.jpg) |
+| **Transfer Queue** | **Standalone Settings** |
+| ![LanDrop Desktop Queue](docs/ui/images/desktop-v6-queue.jpg) | ![LanDrop Desktop Settings](docs/ui/images/desktop-v6-settings.jpg) |
 
 ### Mobile (iOS / Android)
 See the detailed design specification: [Mobile High-Fidelity UI Design](docs/ui/mobile-ui-design.md).

@@ -7,102 +7,73 @@ import '../l10n/app_strings.dart';
 import '../state/desktop_controller.dart';
 import 'app_theme.dart';
 
-/// 右侧「传输」队列大工作区（1:1 覆蓋 Electron 队列：实时速度、ETA、单条与全部暂停/继续/取消/清除已完成）。
+/// 右侧「传输队列」大工作区（Apple Safari / Finder 下载清单风格：通栏无卡片、3px 细进度条、inset 发丝线）。
 class QueueWorkspace extends StatelessWidget {
-  const QueueWorkspace({super.key, required this.controller});
+  const QueueWorkspace({
+    super.key,
+    required this.controller,
+    required this.filterIndex,
+  });
 
   final DesktopController controller;
+  final int filterIndex; // 0: 进行中, 1: 已完成
 
   @override
   Widget build(BuildContext context) {
     final s = context.s;
-    final tasks = controller.transfers;
-    final activeCount = controller.activeTransferCount;
+    final all = controller.transfers;
+    final tasks = filterIndex == 0
+        ? all.where((t) => t.isActive).toList()
+        : all.where((t) => !t.isActive).toList();
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Text(
-                tasks.isEmpty
-                    ? s.t('暂无传输任务', '暫無傳輸任務', 'No transfers yet')
-                    : s.t(
-                        '进行中 $activeCount 项 · 共 ${tasks.length} 项（并发上限 ${controller.maxConcurrent}）',
-                        '進行中 $activeCount 項 · 共 ${tasks.length} 項（並發上限 ${controller.maxConcurrent}）',
-                        '$activeCount active · ${tasks.length} total (max ${controller.maxConcurrent})',
-                      ),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.mutedText(context),
-                ),
+    if (tasks.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.swap_vert_rounded,
+              size: 38,
+              color: AppTheme.tertiaryText(context),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              filterIndex == 0
+                  ? s.t('暂无进行中的传输', '暫無進行中的傳輸', 'No Active Transfers')
+                  : s.t('暂无已完成的传输', '暫無已完成的傳輸', 'No Completed Transfers'),
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.primaryText(context),
               ),
-              const Spacer(),
-              OutlinedButton.icon(
-                onPressed: activeCount == 0 ? null : controller.pauseAll,
-                icon: const Icon(Icons.pause_rounded, size: 16),
-                label: Text(s.t('全部暂停', '全部暫停', 'Pause All')),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              s.t(
+                '发送或接收的任务会排在这里，支持随时暂停、继续或取消。',
+                '傳送或接收的任務會排在這裡，支援隨時暫停、繼續或取消。',
+                'Outgoing and incoming tasks appear here with pause, resume, and cancel controls.',
               ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: activeCount == 0 ? null : controller.resumeAll,
-                icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                label: Text(s.t('全部继续', '全部繼續', 'Resume All')),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppTheme.mutedText(context),
               ),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: tasks.any((t) => !t.isActive)
-                    ? controller.clearCompletedTransfers
-                    : null,
-                child: Text(s.t('清除已完成', '清除已完成', 'Clear Finished')),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Expanded(
-            child: tasks.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          Icons.swap_horiz_rounded,
-                          size: 42,
-                          color: AppTheme.mutedText(context),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          s.t('队列为空', '佇列為空', 'Queue is Empty'),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          s.t(
-                            '发送或接收的任务会排在这里，支持随时暂停、继续或取消。',
-                            '傳送或接收的任務會排在這裡，支援隨時暫停、繼續或取消。',
-                            'Outgoing and incoming tasks appear here with pause, resume, and cancel controls.',
-                          ),
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppTheme.mutedText(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: tasks.length,
-                    itemBuilder: (ctx, idx) =>
-                        _buildTaskRow(ctx, tasks[idx]),
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+      itemCount: tasks.length,
+      separatorBuilder: (ctx, _) => Divider(
+        height: 1,
+        thickness: 0.5,
+        indent: 52,
+        color: AppTheme.subtleHairline(ctx),
       ),
+      itemBuilder: (ctx, idx) => _buildTaskRow(ctx, tasks[idx]),
     );
   }
 
@@ -110,34 +81,61 @@ class QueueWorkspace extends StatelessWidget {
     final s = context.s;
     final isSend = task.direction == TransferDirection.send;
     final percent = (task.progress * 100).round();
+    final accent = AppTheme.accent(context);
     final statusLabel = switch (task.status) {
       TransferStatus.queued => s.t('排队中', '排隊中', 'Queued'),
       TransferStatus.waiting => s.t('等待对方确认', '等待對方確認', 'Waiting'),
-      TransferStatus.transferring => s.t('传输中', '傳輸中', 'Transferring'),
+      TransferStatus.transferring => '$percent%',
       TransferStatus.paused => s.t('已暂停', '已暫停', 'Paused'),
       TransferStatus.completed => s.t('已完成', '已完成', 'Completed'),
       TransferStatus.canceled => s.t('已取消', '已取消', 'Canceled'),
       TransferStatus.failed => task.errorMessage ?? s.t('失败', '失敗', 'Failed'),
     };
 
-    return SurfaceCard(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(16),
-      borderRadius: 18,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
       child: Row(
         children: <Widget>[
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: (isSend ? AppTheme.primaryBlue : AppTheme.emerald)
-                  .withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              isSend ? Icons.upload_rounded : Icons.download_rounded,
-              color: isSend ? AppTheme.primaryBlue : AppTheme.emerald,
-            ),
+          Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppTheme.recessedBg(context),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.insert_drive_file_outlined,
+                  size: 20,
+                  color: AppTheme.primaryText(context),
+                ),
+              ),
+              Positioned(
+                right: -3,
+                bottom: -3,
+                child: Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: isSend ? accent : AppTheme.emerald,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppTheme.canvasBg(context),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Icon(
+                    isSend
+                        ? Icons.arrow_upward_rounded
+                        : Icons.arrow_downward_rounded,
+                    size: 10,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -151,9 +149,10 @@ class QueueWorkspace extends StatelessWidget {
                         '${task.currentFileName}  ${isSend ? '→' : '←'}  ${task.peerName}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppTheme.primaryText(context),
                         ),
                       ),
                     ),
@@ -161,64 +160,52 @@ class QueueWorkspace extends StatelessWidget {
                     Text(
                       statusLabel,
                       style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
                         color: task.status == TransferStatus.failed
                             ? Theme.of(context).colorScheme.error
                             : (task.status == TransferStatus.completed
                                 ? AppTheme.emerald
-                                : AppTheme.primaryBlue),
+                                : AppTheme.mutedText(context)),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    minHeight: 7,
-                    value: task.status == TransferStatus.waiting ||
-                            task.status == TransferStatus.queued
-                        ? null
-                        : task.progress,
-                    backgroundColor: AppTheme.borderColor(context),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      AppTheme.primaryBlue,
+                if (task.isActive) ...<Widget>[
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      minHeight: 3.5,
+                      value: task.status == TransferStatus.waiting ||
+                              task.status == TransferStatus.queued
+                          ? null
+                          : task.progress,
+                      backgroundColor: AppTheme.subtleHairline(context),
+                      valueColor: AlwaysStoppedAnimation<Color>(accent),
                     ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: <Widget>[
-                    Text(
-                      '$percent% · ${formatBytes(task.transferredBytes)} / ${formatBytes(task.totalSize)}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.mutedText(context),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Text(
-                      '${s.t('速度', '速度', 'Speed')}: ${formatSpeed(task.bytesPerSecond)}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.mutedText(context),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Text(
-                      '${s.t('剩余', '剩餘', 'ETA')}: ${formatEta(task.etaSeconds)}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.mutedText(context),
-                      ),
-                    ),
-                  ],
+                ],
+                const SizedBox(height: 5),
+                Text(
+                  task.isActive
+                      ? '${formatBytes(task.transferredBytes)} / ${formatBytes(task.totalSize)} · ${formatSpeed(task.bytesPerSecond)} · ${s.t('剩余', '剩餘', 'ETA')} ${formatEta(task.etaSeconds)}'
+                      : formatBytes(task.totalSize),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                    color: AppTheme.mutedText(context),
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           if (isSend &&
               task.viaLdx &&
               task.status == TransferStatus.transferring)
@@ -234,7 +221,7 @@ class QueueWorkspace extends StatelessWidget {
               onPressed: () => controller.resumeTransfer(task.transferId),
             ),
           if (task.isActive) ...<Widget>[
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             CircleActionButton(
               icon: Icons.close_rounded,
               tooltip: s.cancel,

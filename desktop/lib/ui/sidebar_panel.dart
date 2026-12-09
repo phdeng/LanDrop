@@ -10,16 +10,25 @@ import '../state/desktop_controller.dart';
 import 'app_theme.dart';
 import 'text_input_dialog.dart';
 
-/// Apple macOS Sequoia 通顶双栏左侧边栏（宽 240px，通顶通底，无外框卡片）。
+/// 桌面端左侧栏全局互斥一级页面。
+enum DesktopSection { send, queue, history, settings }
+
+/// Apple macOS Sequoia 通顶双栏左侧边栏（240px，通顶通底，无外框卡片）：
+/// 上半段：本机锚点 + 附近设备（点击即直接进入向该设备发送页）；
+/// 下半段：固定一级导航（传输队列 / 历史记录 / 设置）。
 class SidebarPanel extends StatefulWidget {
   const SidebarPanel({
     super.key,
     required this.controller,
-    this.onPeerSelected,
+    required this.activeSection,
+    required this.onSelectSection,
+    required this.onSelectPeer,
   });
 
   final DesktopController controller;
-  final VoidCallback? onPeerSelected;
+  final DesktopSection activeSection;
+  final ValueChanged<DesktopSection> onSelectSection;
+  final ValueChanged<String> onSelectPeer;
 
   @override
   State<SidebarPanel> createState() => _SidebarPanelState();
@@ -42,7 +51,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
     final err = await widget.controller.addManualPeer(input.trim());
     if (!mounted) return;
     if (err == null) {
-      widget.onPeerSelected?.call();
+      widget.onSelectSection(DesktopSection.send);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -62,6 +71,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
     final localPeer = controller.localPeer;
     final remotePeers = controller.remotePeers;
     final selectedId = controller.selectedPeer.id;
+    final isSendMode = widget.activeSection == DesktopSection.send;
     final online = controller.localIps.isNotEmpty;
     final primaryIp = online
         ? controller.localIps.first
@@ -73,7 +83,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          // 顶部 52px 区域：macOS 左侧自然承载原生红黄绿交通灯，右侧放无框「+」手动添加 IP
+          // 顶部 52px：macOS 原生红黄绿交通灯 + 右侧无框「+」手动添加 IP
           DragToMoveArea(
             child: SizedBox(
               height: 52,
@@ -117,7 +127,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
             ),
           ),
 
-          // 去色块化的「本机」首项锚点（自然融于侧栏，点击可选中本机或复制 IP）
+          // 去色块化的「本机」首项锚点
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
             child: _LocalIdentityRow(
@@ -127,11 +137,8 @@ class _SidebarPanelState extends State<SidebarPanel> {
                   ? '$primaryIp · LDX ${controller.ldxPort}'
                   : primaryIp,
               online: online,
-              selected: selectedId == localPeer.id,
-              onTap: () {
-                controller.selectPeer(localPeer.id);
-                widget.onPeerSelected?.call();
-              },
+              selected: isSendMode && selectedId == localPeer.id,
+              onTap: () => widget.onSelectPeer(localPeer.id),
               onCopyIp: online
                   ? () {
                       Clipboard.setData(ClipboardData(text: primaryIp));
@@ -153,7 +160,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
 
           // 「附近设备」分组头 + 极简无框刷新图标
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 10, 6),
+            padding: const EdgeInsets.fromLTRB(16, 14, 10, 6),
             child: Row(
               children: <Widget>[
                 Text(
@@ -182,13 +189,13 @@ class _SidebarPanelState extends State<SidebarPanel> {
             ),
           ),
 
-          // 局域网设备列表（macOS Finder 原生柔和选中态，无硬框）
+          // 局域网设备列表（点击即进入向该设备发送页）
           Expanded(
             child: remotePeers.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
-                      vertical: 12,
+                      vertical: 10,
                     ),
                     child: Text(
                       s.t(
@@ -208,14 +215,11 @@ class _SidebarPanelState extends State<SidebarPanel> {
                     itemCount: remotePeers.length,
                     itemBuilder: (ctx, idx) {
                       final peer = remotePeers[idx];
-                      final selected = peer.id == selectedId;
+                      final selected = isSendMode && peer.id == selectedId;
                       return _PeerSidebarItem(
                         peer: peer,
                         selected: selected,
-                        onTap: () {
-                          controller.selectPeer(peer.id);
-                          widget.onPeerSelected?.call();
-                        },
+                        onTap: () => widget.onSelectPeer(peer.id),
                         onRemove: peer.manual
                             ? () => controller.removeManualPeer(peer.id)
                             : null,
@@ -223,7 +227,143 @@ class _SidebarPanelState extends State<SidebarPanel> {
                     },
                   ),
           ),
+
+          // 底部固定一级导航（传输队列 / 历史记录 / 设置）
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: Divider(
+              height: 1,
+              thickness: 0.5,
+              color: AppTheme.hairlineColor(context),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _SidebarNavRow(
+                  icon: Icons.swap_vert_rounded,
+                  label: s.t('传输队列', '傳輸佇列', 'Transfers'),
+                  selected: widget.activeSection == DesktopSection.queue,
+                  badgeCount: controller.activeTransferCount,
+                  onTap: () => widget.onSelectSection(DesktopSection.queue),
+                ),
+                _SidebarNavRow(
+                  icon: Icons.history_rounded,
+                  label: s.t('历史记录', '歷史記錄', 'History'),
+                  selected: widget.activeSection == DesktopSection.history,
+                  badgeCount: controller.unreadTotal,
+                  onTap: () => widget.onSelectSection(DesktopSection.history),
+                ),
+                _SidebarNavRow(
+                  icon: Icons.settings_outlined,
+                  label: s.settings,
+                  selected: widget.activeSection == DesktopSection.settings,
+                  onTap: () => widget.onSelectSection(DesktopSection.settings),
+                ),
+              ],
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _SidebarNavRow extends StatefulWidget {
+  const _SidebarNavRow({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.badgeCount = 0,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final int badgeCount;
+
+  @override
+  State<_SidebarNavRow> createState() => _SidebarNavRowState();
+}
+
+class _SidebarNavRowState extends State<_SidebarNavRow> {
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final accent = AppTheme.accent(context);
+    final bg = widget.selected
+        ? accent.withValues(alpha: isDark ? 0.22 : 0.12)
+        : (_hovering ? AppTheme.hoverFill(context) : Colors.transparent);
+    final iconColor = widget.selected
+        ? accent
+        : (isDark ? const Color(0xFFAEAEB2) : const Color(0xFF515154));
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovering = true),
+        onExit: (_) => setState(() => _hovering = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(widget.icon, size: 16, color: iconColor),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight:
+                          widget.selected ? FontWeight.w600 : FontWeight.w500,
+                      color: AppTheme.primaryText(context),
+                    ),
+                  ),
+                ),
+                if (widget.badgeCount > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${widget.badgeCount}',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                        fontFeatures: <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -260,7 +400,7 @@ class _LocalIdentityRowState extends State<_LocalIdentityRow> {
     final isDark = AppTheme.isDark(context);
     final accent = AppTheme.accent(context);
     final bg = widget.selected
-        ? accent.withValues(alpha: isDark ? 0.22 : 0.11)
+        ? accent.withValues(alpha: isDark ? 0.22 : 0.12)
         : (_hovering ? AppTheme.hoverFill(context) : Colors.transparent);
 
     return MouseRegion(
@@ -283,8 +423,8 @@ class _LocalIdentityRowState extends State<_LocalIdentityRow> {
                 clipBehavior: Clip.none,
                 children: <Widget>[
                   Container(
-                    width: 32,
-                    height: 32,
+                    width: 30,
+                    height: 30,
                     decoration: BoxDecoration(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.08)
@@ -293,7 +433,7 @@ class _LocalIdentityRowState extends State<_LocalIdentityRow> {
                     ),
                     child: Icon(
                       Icons.laptop_mac_rounded,
-                      size: 16,
+                      size: 15,
                       color: widget.selected
                           ? accent
                           : AppTheme.primaryText(context),
@@ -303,8 +443,8 @@ class _LocalIdentityRowState extends State<_LocalIdentityRow> {
                     right: -1,
                     bottom: -1,
                     child: Container(
-                      width: 9,
-                      height: 9,
+                      width: 8.5,
+                      height: 8.5,
                       decoration: BoxDecoration(
                         color: widget.online
                             ? (isDark ? AppTheme.emeraldDark : AppTheme.emerald)
@@ -411,7 +551,7 @@ class _PeerSidebarItemState extends State<_PeerSidebarItem> {
     final style = AppTheme.platformStyle(widget.peer.platform);
 
     final bg = widget.selected
-        ? accent.withValues(alpha: isDark ? 0.22 : 0.11)
+        ? accent.withValues(alpha: isDark ? 0.22 : 0.12)
         : (_hovering ? AppTheme.hoverFill(context) : Colors.transparent);
 
     return Padding(
@@ -434,7 +574,7 @@ class _PeerSidebarItemState extends State<_PeerSidebarItem> {
               children: <Widget>[
                 Icon(
                   style.icon,
-                  size: 19,
+                  size: 18,
                   color: widget.selected
                       ? accent
                       : (isDark
@@ -459,14 +599,11 @@ class _PeerSidebarItemState extends State<_PeerSidebarItem> {
                       ),
                       const SizedBox(height: 1),
                       Text(
-                        '${widget.peer.platformLabel}${widget.peer.supportsLdx ? ' · LDX' : ''} · ${widget.peer.host}',
+                        '${widget.peer.platformLabel}${widget.peer.supportsLdx ? ' · LDX' : ''}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 11,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
                           color: AppTheme.mutedText(context),
                         ),
                       ),

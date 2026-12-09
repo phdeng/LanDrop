@@ -12,30 +12,69 @@ import 'app_theme.dart';
 
 /// 右侧「历史记录」大工作区（消息 / 文件 / 截图三分类，支持视图切换、大图预览、复制图片、转发、打开、单删与批量删除）。
 class HistoryWorkspace extends StatefulWidget {
-  const HistoryWorkspace({super.key, required this.controller});
+  const HistoryWorkspace({
+    super.key,
+    required this.controller,
+    required this.tabIndex,
+    this.onSelectionModeChanged,
+  });
 
   final DesktopController controller;
+  final int tabIndex; // 0: 消息, 1: 文件, 2: 图片
+  final ValueChanged<bool>? onSelectionModeChanged;
 
   @override
-  State<HistoryWorkspace> createState() => _HistoryWorkspaceState();
+  State<HistoryWorkspace> createState() => HistoryWorkspaceState();
 }
 
-class _HistoryWorkspaceState extends State<HistoryWorkspace> {
+class HistoryWorkspaceState extends State<HistoryWorkspace> {
   static const List<String> _tabKeys = <String>['texts', 'files', 'images'];
 
-  int _tabIndex = 2;
   bool _selectionMode = false;
   final Set<String> _selectedIds = <String>{};
 
-  String get _tabKey => _tabKeys[_tabIndex];
+  String get _tabKey => _tabKeys[widget.tabIndex.clamp(0, 2)];
 
-  void _switchTab(int index) {
-    if (_tabIndex == index) return;
+  void enterSelectionMode() {
+    if (_selectionMode) return;
+    setState(() => _selectionMode = true);
+    widget.onSelectionModeChanged?.call(true);
+  }
+
+  void exitSelectionMode() {
+    if (!_selectionMode && _selectedIds.isEmpty) return;
     setState(() {
-      _tabIndex = index;
       _selectionMode = false;
       _selectedIds.clear();
     });
+    widget.onSelectionModeChanged?.call(false);
+  }
+
+  void toggleSelectAll() {
+    final ids = _currentTabIds();
+    setState(() {
+      if (_selectedIds.length >= ids.length && ids.isNotEmpty) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(ids);
+      }
+    });
+  }
+
+  Future<void> deleteSelected(BuildContext context) async {
+    if (_selectedIds.isEmpty) return;
+    await _deleteIds(context, Set<String>.from(_selectedIds));
+  }
+
+  List<String> _currentTabIds() {
+    final c = widget.controller;
+    return switch (_tabKey) {
+      'texts' => c.messages.map((e) => e.id).toList(),
+      'files' => c.fileHistory.where((f) => !f.isImage).map((e) => e.id).toList(),
+      _ => c.fileHistory.where((f) => f.isImage).map((e) => e.id).toList(),
+    };
   }
 
   void _toggleSelected(String id) {
@@ -50,7 +89,6 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    final s = context.s;
     final controller = widget.controller;
     final messages = controller.messages;
     final allFiles = controller.fileHistory;
@@ -58,126 +96,13 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
     final images = allFiles.where((f) => f.isImage).toList();
     final isGrid = controller.isHistoryGridMode(_tabKey);
 
-    final currentIds = switch (_tabKey) {
-      'texts' => messages.map((e) => e.id).toList(),
-      'files' => docs.map((e) => e.id).toList(),
-      _ => images.map((e) => e.id).toList(),
-    };
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Text(
-                _selectionMode
-                    ? s.t('已选 ${_selectedIds.length} 项', '已選 ${_selectedIds.length} 項', '${_selectedIds.length} Selected')
-                    : s.t(
-                        '消息 ${messages.length} · 文件 ${docs.length} · 图片 ${images.length}',
-                        '訊息 ${messages.length} · 檔案 ${docs.length} · 圖片 ${images.length}',
-                        'Messages ${messages.length} · Files ${docs.length} · Images ${images.length}',
-                      ),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.mutedText(context),
-                ),
-              ),
-              const Spacer(),
-              if (_selectionMode) ...<Widget>[
-                TextButton(
-                  onPressed: () {
-                    setState(() {
-                      if (_selectedIds.length >= currentIds.length) {
-                        _selectedIds.clear();
-                      } else {
-                        _selectedIds
-                          ..clear()
-                          ..addAll(currentIds);
-                      }
-                    });
-                  },
-                  child: Text(
-                    _selectedIds.length >= currentIds.length &&
-                            currentIds.isNotEmpty
-                        ? s.t('取消全选', '取消全選', 'Deselect All')
-                        : s.t('全选', '全選', 'Select All'),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.error,
-                    foregroundColor: Theme.of(context).colorScheme.onError,
-                  ),
-                  onPressed: _selectedIds.isEmpty
-                      ? null
-                      : () => _deleteIds(context, Set<String>.from(_selectedIds)),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 17),
-                  label: Text(
-                    s.t('删除所选 (${_selectedIds.length})', '刪除所選 (${_selectedIds.length})', 'Delete (${_selectedIds.length})'),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                OutlinedButton(
-                  onPressed: () => setState(() {
-                    _selectionMode = false;
-                    _selectedIds.clear();
-                  }),
-                  child: Text(s.t('完成', '完成', 'Done')),
-                ),
-              ] else ...<Widget>[
-                SizedBox(
-                  width: 300,
-                  child: LiquidSegmentedControl(
-                    labels: <String>[
-                      s.t('消息', '訊息', 'Text'),
-                      s.t('文件', '檔案', 'Files'),
-                      s.t('截图 / 图片', '截圖 / 圖片', 'Images'),
-                    ],
-                    selectedIndex: _tabIndex,
-                    onChanged: _switchTab,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                CircleActionButton(
-                  icon: Icons.check_box_outlined,
-                  tooltip: s.t('多选批量删除', '多選批次刪除', 'Batch Delete'),
-                  onPressed: currentIds.isEmpty
-                      ? null
-                      : () => setState(() => _selectionMode = true),
-                ),
-                const SizedBox(width: 6),
-                CircleActionButton(
-                  icon: isGrid
-                      ? Icons.view_list_rounded
-                      : Icons.grid_view_rounded,
-                  tooltip: isGrid
-                      ? s.t('切换列表视图', '切換清單檢視', 'Switch to List')
-                      : s.t('切换网格视图', '切換網格檢視', 'Switch to Grid'),
-                  onPressed: () => controller.toggleHistoryViewMode(_tabKey),
-                ),
-                const SizedBox(width: 6),
-                TextButton(
-                  onPressed: currentIds.isEmpty
-                      ? null
-                      : () => controller.clearCurrentHistory(_tabKey),
-                  child: Text(s.t('清空当前', '清空目前', 'Clear Tab')),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: switch (_tabIndex) {
-              0 => _buildMessagesView(context, messages, isGrid),
-              1 => _buildFilesView(context, docs, isGrid),
-              _ => _buildImagesView(context, images, isGrid),
-            },
-          ),
-        ],
-      ),
+      child: switch (widget.tabIndex) {
+        0 => _buildMessagesView(context, messages, isGrid),
+        1 => _buildFilesView(context, docs, isGrid),
+        _ => _buildImagesView(context, images, isGrid),
+      },
     );
   }
 
@@ -462,89 +387,17 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
         final file = item.filePath.isNotEmpty ? File(item.filePath) : null;
         final exists = file != null && file.existsSync();
         final selected = _selectedIds.contains(item.id);
-
-        return Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: _selectionMode && selected
-                ? Border.all(color: AppTheme.primaryBlue, width: 3)
-                : Border.all(color: AppTheme.borderColor(ctx)),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: InkWell(
-              onTap: _selectionMode
-                  ? () => _toggleSelected(item.id)
-                  : () => _showImagePreviewDialog(ctx, item, exists),
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  if (exists)
-                    Image.file(file, fit: BoxFit.cover, cacheWidth: 420)
-                  else
-                    const Center(
-                      child: Icon(Icons.broken_image_outlined, size: 32),
-                    ),
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: _selectionMode
-                        ? Icon(
-                            selected
-                                ? Icons.check_circle_rounded
-                                : Icons.radio_button_unchecked_rounded,
-                            color: selected ? AppTheme.primaryBlue : Colors.white,
-                          )
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              _MiniOverlayBtn(
-                                icon: Icons.forward_to_inbox_rounded,
-                                tooltip: ctx.s.forward,
-                                onTap: () => _forwardFile(ctx, item),
-                              ),
-                              const SizedBox(width: 4),
-                              _MiniOverlayBtn(
-                                icon: Icons.delete_outline_rounded,
-                                tooltip: ctx.s.delete,
-                                onTap: () =>
-                                    _deleteIds(ctx, <String>{item.id}),
-                              ),
-                            ],
-                          ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 5,
-                      ),
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: <Color>[Colors.transparent, Colors.black87],
-                        ),
-                      ),
-                      child: Text(
-                        item.peerName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        return _PhotosImageTile(
+          item: item,
+          file: file,
+          exists: exists,
+          selectionMode: _selectionMode,
+          selected: selected,
+          onTap: _selectionMode
+              ? () => _toggleSelected(item.id)
+              : () => _showImagePreviewDialog(ctx, item, exists),
+          onForward: () => _forwardFile(ctx, item),
+          onDelete: () => _deleteIds(ctx, <String>{item.id}),
         );
       },
     );
@@ -648,7 +501,10 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
     if (mounted) {
       setState(() {
         _selectedIds.removeAll(ids);
-        if (_selectedIds.isEmpty) _selectionMode = false;
+        if (_selectedIds.isEmpty) {
+          _selectionMode = false;
+          widget.onSelectionModeChanged?.call(false);
+        }
       });
     }
   }
@@ -720,6 +576,139 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
       SnackBar(
         content: Text(
           err ?? s.t('已转发文本至 ${peer.name}', '已轉發文字至 ${peer.name}', 'Text forwarded to ${peer.name}'),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotosImageTile extends StatefulWidget {
+  const _PhotosImageTile({
+    required this.item,
+    required this.file,
+    required this.exists,
+    required this.selectionMode,
+    required this.selected,
+    required this.onTap,
+    required this.onForward,
+    required this.onDelete,
+  });
+
+  final FileHistoryRecord item;
+  final File? file;
+  final bool exists;
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onForward;
+  final VoidCallback onDelete;
+
+  @override
+  State<_PhotosImageTile> createState() => _PhotosImageTileState();
+}
+
+class _PhotosImageTileState extends State<_PhotosImageTile> {
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppTheme.accent(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppTheme.recessedBg(context),
+            borderRadius: BorderRadius.circular(10),
+            border: widget.selectionMode && widget.selected
+                ? Border.all(color: accent, width: 2.5)
+                : null,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(
+              widget.selectionMode && widget.selected ? 7.5 : 10,
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                if (widget.exists && widget.file != null)
+                  Image.file(widget.file!, fit: BoxFit.cover, cacheWidth: 420)
+                else
+                  Center(
+                    child: Icon(
+                      Icons.broken_image_outlined,
+                      size: 28,
+                      color: AppTheme.tertiaryText(context),
+                    ),
+                  ),
+                if (widget.selectionMode)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Icon(
+                      widget.selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      size: 20,
+                      color: widget.selected ? accent : Colors.white,
+                    ),
+                  )
+                else if (_hovering) ...<Widget>[
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        _MiniOverlayBtn(
+                          icon: Icons.forward_to_inbox_rounded,
+                          tooltip: context.s.forward,
+                          onTap: widget.onForward,
+                        ),
+                        const SizedBox(width: 5),
+                        _MiniOverlayBtn(
+                          icon: Icons.delete_outline_rounded,
+                          tooltip: context.s.delete,
+                          onTap: widget.onDelete,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 8,
+                    right: 8,
+                    bottom: 8,
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          widget.item.peerName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );

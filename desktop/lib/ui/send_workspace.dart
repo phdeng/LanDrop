@@ -15,16 +15,20 @@ import 'app_theme.dart';
 
 /// 右侧「发送」大工作区（1:1 覆蓋 Electron 图片/截图、文本、文件/文件夹发送 + 拖拽 + Cmd/Ctrl+V 粘贴截图）。
 class SendWorkspace extends StatefulWidget {
-  const SendWorkspace({super.key, required this.controller});
+  const SendWorkspace({
+    super.key,
+    required this.controller,
+    required this.modeIndex,
+  });
 
   final DesktopController controller;
+  final int modeIndex; // 0: 图片/截图, 1: 文本, 2: 文件/文件夹
 
   @override
   State<SendWorkspace> createState() => SendWorkspaceState();
 }
 
 class SendWorkspaceState extends State<SendWorkspace> {
-  int _modeIndex = 0; // 0: 图片/截图, 1: 文本, 2: 文件/文件夹
   bool _dragging = false;
 
   final List<String> _imagePaths = <String>[];
@@ -38,13 +42,12 @@ class SendWorkspaceState extends State<SendWorkspace> {
     super.dispose();
   }
 
-  /// 供外部 Cmd/Ctrl+V 快捷键触发：尝试读取剪贴板图片并切到图片发送区。
+  /// 供外部 Cmd/Ctrl+V 快捷键触发：尝试读取剪贴板图片并加入发送队列。
   Future<void> handleClipboardPasteShortcut() async {
-    if (_modeIndex == 1) return; // 文本模式让输入框原生处理粘贴
+    if (widget.modeIndex == 1) return; // 文本模式让输入框原生处理粘贴
     final imgPath = await DesktopIntegration.readClipboardImageToTemp();
     if (imgPath != null && mounted) {
       setState(() {
-        _modeIndex = 0;
         _imagePaths.add(imgPath);
         _activeImageIdx = _imagePaths.length - 1;
       });
@@ -170,55 +173,13 @@ class SendWorkspaceState extends State<SendWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    final s = context.s;
-    final peer = widget.controller.selectedPeer;
-
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  peer.isLocal
-                      ? s.t('直接保存到本机接收目录，不经过网络', '直接儲存到本機接收目錄，不經過網路', 'Save directly to local folder without network transfer')
-                      : '${peer.host}:${peer.port}'
-                          '${peer.supportsLdx ? s.t(' · LDX 极速通道', ' · LDX 極速通道', ' · LDX Fast Stream') : s.t(' · HTTP 通道', ' · HTTP 通道', ' · HTTP')}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontFeatures: const <FontFeature>[
-                      FontFeature.tabularFigures(),
-                    ],
-                    color: AppTheme.mutedText(context),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 240,
-                child: LiquidSegmentedControl(
-                  labels: <String>[
-                    s.t('图片 / 截图', '圖片 / 截圖', 'Images'),
-                    s.t('文本', '文字', 'Text'),
-                    s.t('文件', '檔案', 'Files'),
-                  ],
-                  selectedIndex: _modeIndex,
-                  onChanged: (i) => setState(() => _modeIndex = i),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Expanded(
-            child: switch (_modeIndex) {
-              0 => _buildImagePane(context),
-              1 => _buildTextPane(context),
-              _ => _buildFilePane(context),
-            },
-          ),
-        ],
-      ),
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 18),
+      child: switch (widget.modeIndex) {
+        0 => _buildImagePane(context),
+        1 => _buildTextPane(context),
+        _ => _buildFilePane(context),
+      },
     );
   }
 
