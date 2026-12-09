@@ -42,40 +42,41 @@ class SendWorkspaceState extends State<SendWorkspace> {
     super.dispose();
   }
 
-  /// 供外部 Cmd/Ctrl+V 快捷键触发：尝试读取剪贴板图片并加入发送队列。
-  Future<void> handleClipboardPasteShortcut() async {
-    if (widget.modeIndex == 1) return; // 文本模式让输入框原生处理粘贴
-    final imgPath = await DesktopIntegration.readClipboardImageToTemp();
-    if (imgPath != null && mounted) {
-      setState(() {
-        _imagePaths.add(imgPath);
-        _activeImageIdx = _imagePaths.length - 1;
-      });
-    }
-  }
-
-  Future<void> _pasteScreenshot() async {
-    final imgPath = await DesktopIntegration.readClipboardImageToTemp();
-    if (!mounted) return;
-    if (imgPath == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.s.t(
-              '剪贴板里没有检测到图片或截图',
-              '剪貼簿裡沒有偵測到圖片或截圖',
-              'No image or screenshot found in clipboard',
-            ),
-          ),
-        ),
-      );
-      return;
-    }
+  /// 将外部传入的图片路径直接加入待发送列表并高亮预览。
+  void addImagePath(String path) {
+    if (path.isEmpty || !File(path).existsSync() || !mounted) return;
     setState(() {
-      _imagePaths.add(imgPath);
+      _imagePaths.add(path);
       _activeImageIdx = _imagePaths.length - 1;
     });
   }
+
+  /// 供外部 Cmd/Ctrl+V 快捷键或「粘贴截图」按钮触发：读取剪贴板图片并加入发送队列。
+  Future<void> handleClipboardPasteShortcut({bool showEmptyHint = false}) async {
+    if (widget.modeIndex == 1) return; // 文本模式让输入框原生处理粘贴
+    final imgPath = await DesktopIntegration.readClipboardImageToTemp();
+    if (!mounted) return;
+    if (imgPath == null) {
+      if (showEmptyHint) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.s.t(
+                '剪贴板里没有检测到图片或截图',
+                '剪貼簿裡沒有偵測到圖片或截圖',
+                'No image or screenshot found in clipboard',
+              ),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    addImagePath(imgPath);
+  }
+
+  Future<void> _pasteScreenshot() =>
+      handleClipboardPasteShortcut(showEmptyHint: true);
 
   Future<void> _pickImages() async {
     final res = await FilePicker.platform.pickFiles(

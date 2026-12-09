@@ -153,6 +153,7 @@ class DesktopController extends ChangeNotifier {
       _pendingOffers.isNotEmpty ? _pendingOffers.first : null;
 
   void Function(String message)? onToast;
+  void Function(String imagePath)? onScreenshotCaptured;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -463,11 +464,13 @@ class DesktopController extends ChangeNotifier {
       timestampMs: DateTime.now().millisecondsSinceEpoch,
     ));
     notifyListeners();
+    await DesktopIntegration.copyImageFileToClipboard(saved);
+    onScreenshotCaptured?.call(saved);
     onToast?.call(
       strings.t(
-        '截图已保存到本机：${p.basename(saved)}',
-        '截圖已儲存到本機：${p.basename(saved)}',
-        'Screenshot saved locally: ${p.basename(saved)}',
+        '截图已保存到本机并加入发送区：${p.basename(saved)}',
+        '截圖已儲存到本機並加入傳送區：${p.basename(saved)}',
+        'Screenshot saved and added to send area: ${p.basename(saved)}',
       ),
     );
   }

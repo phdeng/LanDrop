@@ -74,10 +74,6 @@ class _LanDropDesktopAppState extends State<LanDropDesktopApp> {
   }
 }
 
-class _PasteImageIntent extends Intent {
-  const _PasteImageIntent();
-}
-
 class _DesktopShell extends StatefulWidget {
   const _DesktopShell({required this.controller});
 
@@ -104,17 +100,65 @@ class _DesktopShellState extends State<_DesktopShell>
     super.initState();
     windowManager.addListener(this);
     trayManager.addListener(this);
+    HardwareKeyboard.instance.addHandler(_handleGlobalKeyEvent);
     widget.controller.addListener(_onControllerChanged);
     widget.controller.onToast = _showToast;
+    widget.controller.onScreenshotCaptured = _handleScreenshotCaptured;
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleGlobalKeyEvent);
     windowManager.removeListener(this);
     trayManager.removeListener(this);
     widget.controller.removeListener(_onControllerChanged);
     widget.controller.onToast = null;
+    widget.controller.onScreenshotCaptured = null;
     super.dispose();
+  }
+
+  bool _isEditableFocused() {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return false;
+    if (focusContext.widget is EditableText) return true;
+    return focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  bool _handleGlobalKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    if (event.logicalKey != LogicalKeyboardKey.keyV) return false;
+    final hw = HardwareKeyboard.instance;
+    final primaryMod = Platform.isMacOS
+        ? (hw.isMetaPressed && !hw.isControlPressed)
+        : (hw.isControlPressed && !hw.isMetaPressed);
+    if (!primaryMod || hw.isAltPressed || hw.isShiftPressed) return false;
+    if (_isEditableFocused()) return false;
+    if (_section != DesktopSection.send || _sendMode == 1) return false;
+
+    if (_sendMode != 0) {
+      setState(() => _sendMode = 0);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(
+        _sendKey.currentState?.handleClipboardPasteShortcut(
+          showEmptyHint: true,
+        ),
+      );
+    });
+    return true;
+  }
+
+  void _handleScreenshotCaptured(String imagePath) {
+    if (!mounted) return;
+    setState(() {
+      _section = DesktopSection.send;
+      _sendMode = 0;
+      _historySelectionMode = false;
+    });
+    unawaited(DesktopIntegration.showAndFocusWindow());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _sendKey.currentState?.addImagePath(imagePath);
+    });
   }
 
   @override
@@ -270,33 +314,9 @@ class _DesktopShellState extends State<_DesktopShell>
       DesktopSection.settings => 3,
     };
 
-    return Shortcuts(
-      shortcuts: <ShortcutActivator, Intent>{
-        SingleActivator(
-          LogicalKeyboardKey.keyV,
-          meta: Platform.isMacOS,
-          control: !Platform.isMacOS,
-        ): const _PasteImageIntent(),
-      },
-      child: Actions(
-        actions: <Type, Action<Intent>>{
-          _PasteImageIntent: CallbackAction<_PasteImageIntent>(
-            onInvoke: (_) {
-              if (_section == DesktopSection.send) {
-                if (_sendMode != 1) {
-                  setState(() => _sendMode = 0);
-                }
-                unawaited(_sendKey.currentState?.handleClipboardPasteShortcut());
-              }
-              return null;
-            },
-          ),
-        },
-        child: Focus(
-          autofocus: true,
-          child: Scaffold(
-            backgroundColor: AppTheme.canvasBg(context),
-            body: Row(
+    return Scaffold(
+      backgroundColor: AppTheme.canvasBg(context),
+      body: Row(
               children: <Widget>[
                 // 左侧通顶通底 Apple 原生侧边栏（240px，承载全部一级导航）
                 SidebarPanel(
@@ -446,9 +466,6 @@ class _DesktopShellState extends State<_DesktopShell>
                 ),
               ],
             ),
-          ),
-        ),
-      ),
     );
   }
 

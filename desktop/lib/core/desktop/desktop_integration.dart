@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../protocol/path_expander.dart';
 import '../protocol/path_safety.dart';
 
 /// 跨 macOS / Windows / Linux 桌面系统集成服务：
@@ -31,27 +32,115 @@ class DesktopIntegration {
     } catch (_) {}
   }
 
-  /// 读取系统剪贴板中的图片字节并保存为临时 PNG 文件。
+  /// 读取系统剪贴板中的图片（兼容原生位图、第三方截图工具 PNG/TIFF、及复制的图片文件）并保存为临时文件。
   static Future<String?> readClipboardImageToTemp() async {
+    final dir = Directory(
+      p.join(Directory.systemTemp.path, 'LanDrop', 'clipboard'),
+    );
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    final targetPath = uniqueFilePath(
+      p.join(dir.path, makeScreenshotFileName(prefix: 'clipboard')),
+    );
+
+    // 1) 优先通过 Pasteboard 直接读取位图字节
     try {
       final bytes = await Pasteboard.image;
-      if (bytes == null || bytes.isEmpty) return null;
-      final dir = Directory(
-        p.join(Directory.systemTemp.path, 'LanDrop', 'clipboard'),
-      );
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      final name = makeScreenshotFileName(prefix: 'clipboard');
-      final file = File(p.join(dir.path, name));
-      await file.writeAsBytes(bytes, flush: true);
-      return file.path;
-    } catch (_) {
-      return null;
+      if (bytes != null && bytes.isNotEmpty) {
+        final file = File(targetPath);
+        await file.writeAsBytes(bytes, flush: true);
+        return file.path;
+      }
+    } catch (_) {}
+
+    // 2) 兜底检查剪贴板中复制的本地图片文件（如访达/资源管理器复制图片）
+    try {
+      final files = await Pasteboard.files();
+      for (final rawPath in files) {
+        if (rawPath.isEmpty) continue;
+        final file = File(rawPath);
+        if (file.existsSync() && isImageFileName(rawPath)) {
+          return file.path;
+        }
+      }
+    } catch (_) {}
+
+    // 3) macOS 原生 NSPasteboard JXA 兜底（完整兼容 Snipaste / PixPin / 微信截图 / TIFF / 系统截图）
+    if (Platform.isMacOS) {
+      final ok = await _readMacOsPasteboardImageToFile(targetPath);
+      if (ok) return targetPath;
     }
+
+    return null;
   }
 
-  /// 将图片文件写入系统剪贴板（兼容 macOS / Windows / Linux）。
+  static Future<bool> _readMacOsPasteboardImageToFile(String targetPath) async {
+    const script = r'''
+function run(argv) {
+  ObjC.import("AppKit");
+  ObjC.import("Foundation");
+  var outPath = argv[0];
+  var pb = $.NSPasteboard.generalPasteboard;
+  var data = pb.dataForType($("public.png"));
+  if (!data || data.isNil()) {
+    var img = $.NSImage.alloc.initWithPasteboard(pb);
+    if (img && !img.isNil()) {
+      var tiff = img.TIFFRepresentation;
+      if (tiff && !tiff.isNil()) {
+        var rep = $.NSBitmapImageRep.imageRepWithData(tiff);
+        if (rep && !rep.isNil()) {
+          data = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({}));
+        }
+      }
+    }
+  }
+  if (data && !data.isNil() && data.length > 0) {
+    return data.writeToFileAtomically($(outPath), true) ? "OK" : "FAIL";
+  }
+  return "EMPTY";
+}
+''';
+    try {
+      final res = await Process.run(
+        'osascript',
+        <String>['-l', 'JavaScript', '-e', script, targetPath],
+      );
+      if (res.exitCode == 0 &&
+          (res.stdout?.toString().trim() == 'OK') &&
+          File(targetPath).existsSync() &&
+          File(targetPath).lengthSync() > 0) {
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// 将图片文件写入系统剪贴板（兼容 macOS / Windows / Linux；macOS 同时写入位图与文件引用）。
   static Future<bool> copyImageFileToClipboard(String filePath) async {
     if (filePath.isEmpty || !File(filePath).existsSync()) return false;
+    if (Platform.isMacOS) {
+      const script = r'''
+function run(argv) {
+  ObjC.import("AppKit");
+  ObjC.import("Foundation");
+  var imgPath = argv[0];
+  var img = $.NSImage.alloc.initWithContentsOfFile($(imgPath));
+  if (!img || img.isNil()) return "FAIL";
+  var pb = $.NSPasteboard.generalPasteboard;
+  pb.clearContents;
+  var ok = pb.writeObjects($.NSArray.arrayWithObject(img));
+  return ok ? "OK" : "FAIL";
+}
+''';
+      try {
+        final res = await Process.run(
+          'osascript',
+          <String>['-l', 'JavaScript', '-e', script, filePath],
+        );
+        if (res.exitCode == 0 && res.stdout?.toString().trim() == 'OK') {
+          return true;
+        }
+      } catch (_) {}
+    }
     try {
       await Pasteboard.writeFiles(<String>[filePath]);
       return true;
