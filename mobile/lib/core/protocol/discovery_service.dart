@@ -145,12 +145,14 @@ class DiscoveryService {
     );
   }
 
-  Future<void> stop() async {
+  Future<void> stop({bool sendBye = true}) async {
     _announceTimer?.cancel();
     _announceTimer = null;
     _pruneTimer?.cancel();
     _pruneTimer = null;
-    await _sendPacket('bye');
+    if (sendBye) {
+      await _sendPacket('bye');
+    }
     _socket?.close();
     _socket = null;
   }

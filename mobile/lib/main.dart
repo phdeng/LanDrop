@@ -74,13 +74,14 @@ class _MainShell extends StatefulWidget {
   State<_MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<_MainShell> {
+class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
   int _tabIndex = 0;
   String? _showingOfferId;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_onControllerChanged);
     widget.controller.onNewTextToast = _showIncomingTextSnackBar;
     widget.controller.onInfoToast = _showInfoSnackBar;
@@ -88,10 +89,18 @@ class _MainShellState extends State<_MainShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_onControllerChanged);
     widget.controller.onNewTextToast = null;
     widget.controller.onInfoToast = null;
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.controller.onAppResumed());
+    }
   }
 
   void _onControllerChanged() {

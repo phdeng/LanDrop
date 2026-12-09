@@ -245,6 +245,36 @@ class LanDropController extends ChangeNotifier {
     await scanSubnet();
   }
 
+  /// App 从后台/锁屏恢复到前台时调用（关键：iOS 后台会回收 listening socket）。
+  bool _resumingNetwork = false;
+  Future<void> onAppResumed() async {
+    if (!_initialized || _resumingNetwork) return;
+    _resumingNetwork = true;
+    try {
+      final hasActiveTransfer = _transfers.values.any(
+        (t) =>
+            t.status == TransferStatus.waiting ||
+            t.status == TransferStatus.transferring ||
+            t.status == TransferStatus.paused,
+      );
+      if (!hasActiveTransfer) {
+        // 释放可能已被 iOS 回收的僵尸监听句柄，重新绑定 45673 / 45672 / 45671
+        await _discovery.stop(sendBye: false);
+        await _httpServer.stop();
+        await _ldxServer.stop();
+        await _ldxServer.start();
+        await _httpServer.start();
+        await _discovery.start();
+      }
+      _localIps = await listLocalLanIpv4s();
+      await _discovery.announceNow();
+      notifyListeners();
+      unawaited(scanSubnet());
+    } finally {
+      _resumingNetwork = false;
+    }
+  }
+
   /// 并发探测同网段 /24 主机的 45672 端口 `/whoami`。
   Future<void> scanSubnet() async {
     if (_scanning) return;
