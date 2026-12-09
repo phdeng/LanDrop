@@ -15,6 +15,20 @@
 - **接收管理与历史**：支持接收前弹窗确认或开启「自动接收」、分类历史（图片 / 文件 / 文本）查看、单条及批量删除（可选同步删除本地文件）。
 - **跨平台桌面集成**：系统托盘常驻、关闭隐藏后台、开机自启、macOS 一体化隐藏标题栏与主题跟随（浅色 / 深色 / 跟随系统）。
 
+## 界面预览与 UI 设计文档
+
+两端采用统一的 **Liquid Glass 液态玻璃** 视觉体系，支持浅色 / 深色 / 跟随系统模式切换：
+
+### 桌面端（macOS / Windows / Linux）
+详细设计说明见 [桌面端高保真 UI 设计文档](docs/ui/desktop-ui-design.md)。
+
+![LanDrop 桌面端高保真 UI 设计稿](docs/ui/images/desktop-ui-mockup.jpg)
+
+### 移动端（iOS / Android）
+详细设计说明见 [移动端高保真 UI 设计文档](docs/ui/mobile-ui-design.md)。
+
+![LanDrop 移动端高保真 UI 设计稿](docs/ui/images/mobile-ui-mockup.jpg)
+
 ## 仓库结构
 
 ```text
@@ -31,6 +45,8 @@ LanDrop/
 │   │   ├── state/           # LanDropController 移动端状态管理
 │   │   └── ui/              # 发现、发送、历史与设置界面
 │   └── test/                # 移动端协议与状态单元测试
+├── docs/
+│   └── ui/                  # 桌面端与移动端高保真 UI 设计文档及视觉效果图
 ├── scripts/                 # 各操作系统一键打包脚本（统一输出至 ./dist/）
 │   ├── package_macos.sh     # macOS (.dmg) + Android (.apk) + iOS (.ipa)
 │   ├── package_windows.ps1  # Windows (.zip)
