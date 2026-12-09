@@ -33,10 +33,11 @@ class AppStorage {
     if (_prefs!.getString(_keyDeviceId) == null) {
       await _prefs!.setString(_keyDeviceId, _uuid.v4());
     }
-    if (_prefs!.getString(_keyDeviceName) == null) {
+    final savedName = _prefs!.getString(_keyDeviceName);
+    if (savedName == null || savedName == 'Android 设备' || savedName == 'LanDrop 移动端') {
       final defaultName = Platform.isIOS
           ? 'iPhone / iPad'
-          : (Platform.isAndroid ? 'Android 设备' : Platform.localHostname);
+          : (Platform.isAndroid ? 'Android' : Platform.localHostname);
       await _prefs!.setString(_keyDeviceName, defaultName);
     }
     _saveDir = await _resolveDefaultSaveDir();
@@ -61,7 +62,7 @@ class AppStorage {
 
   LocalIdentity getIdentity() {
     final id = _prefs?.getString(_keyDeviceId) ?? _uuid.v4();
-    final name = _prefs?.getString(_keyDeviceName) ?? 'LanDrop 移动端';
+    final name = _prefs?.getString(_keyDeviceName) ?? 'LanDrop Mobile';
     final platform = Platform.isIOS
         ? 'ios'
         : (Platform.isAndroid ? 'android' : Platform.operatingSystem);

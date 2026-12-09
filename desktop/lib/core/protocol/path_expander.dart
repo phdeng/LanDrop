@@ -74,11 +74,11 @@ String formatSpeed(double bytesPerSecond) {
 
 String formatEta(int? seconds) {
   if (seconds == null || seconds < 0) return '—';
-  if (seconds < 60) return '$seconds 秒';
+  if (seconds < 60) return '${seconds}s';
   final mins = seconds ~/ 60;
   final secs = seconds % 60;
-  if (mins < 60) return '$mins 分 $secs 秒';
+  if (mins < 60) return '${mins}m ${secs}s';
   final hours = mins ~/ 60;
   final remMins = mins % 60;
-  return '$hours 小时 $remMins 分';
+  return '${hours}h ${remMins}m';
 }

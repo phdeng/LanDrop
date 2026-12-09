@@ -85,7 +85,7 @@ class TransferHttpClient {
 
       return WhoamiInfo(
         id: id,
-        name: (data['name'] ?? '未知设备').toString(),
+        name: (data['name'] ?? 'Unknown Device').toString(),
         host: host,
         port: reportedPort > 0 ? reportedPort : port,
         platform: (data['platform'] ?? 'unknown').toString(),

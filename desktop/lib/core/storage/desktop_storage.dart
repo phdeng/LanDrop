@@ -36,11 +36,12 @@ class DesktopStorage {
     if (_prefs!.getString(_keyDeviceId) == null) {
       await _prefs!.setString(_keyDeviceId, _uuid.v4());
     }
-    if (_prefs!.getString(_keyDeviceName) == null) {
+    final savedName = _prefs!.getString(_keyDeviceName);
+    if (savedName == null || savedName == 'LanDrop 桌面端') {
       final host = Platform.localHostname.replaceAll('.local', '').trim();
       await _prefs!.setString(
         _keyDeviceName,
-        host.isNotEmpty ? host : 'LanDrop 桌面端',
+        host.isNotEmpty ? host : 'LanDrop Desktop',
       );
     }
     _defaultDownloadDir = await _resolveDefaultDownloadDir();
@@ -57,7 +58,7 @@ class DesktopStorage {
 
   LocalIdentity getIdentity() {
     final id = _prefs?.getString(_keyDeviceId) ?? _uuid.v4();
-    final name = _prefs?.getString(_keyDeviceName) ?? 'LanDrop 桌面端';
+    final name = _prefs?.getString(_keyDeviceName) ?? 'LanDrop Desktop';
     // 平台标识与 Electron Node process.platform 保持 1:1 一致（darwin/win32/linux）
     final platform = Platform.isMacOS
         ? 'darwin'

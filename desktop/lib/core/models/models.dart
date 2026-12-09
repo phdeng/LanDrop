@@ -41,7 +41,7 @@ class PeerDevice {
       capabilities.contains('ldx-stream-v1') && (ldxPort ?? 0) > 0;
 
   String get platformLabel {
-    if (isLocal) return '直接保存到本机';
+    if (isLocal) return 'Local';
     switch (platform.toLowerCase()) {
       case 'darwin':
       case 'macos':
@@ -56,7 +56,7 @@ class PeerDevice {
       case 'android':
         return 'Android';
       default:
-        return platform.isEmpty ? '未知系统' : platform;
+        return platform.isEmpty ? 'Unknown OS' : platform;
     }
   }
 }
@@ -206,7 +206,7 @@ class TextMessageRecord {
     return TextMessageRecord(
       id: (json['id'] ?? '').toString(),
       direction: (json['direction'] ?? 'received').toString(),
-      peerName: (json['peerName'] ?? '未知设备').toString(),
+      peerName: (json['peerName'] ?? 'Unknown Device').toString(),
       text: (json['text'] ?? '').toString(),
       timestampMs: (json['timestampMs'] is num)
           ? (json['timestampMs'] as num).toInt()
@@ -259,7 +259,7 @@ class FileHistoryRecord {
     return FileHistoryRecord(
       id: (json['id'] ?? '').toString(),
       direction: (json['direction'] ?? 'received').toString(),
-      peerName: (json['peerName'] ?? '未知设备').toString(),
+      peerName: (json['peerName'] ?? 'Unknown Device').toString(),
       fileName: (json['fileName'] ?? '').toString(),
       filePath: (json['filePath'] ?? '').toString(),
       size: (json['size'] is num) ? (json['size'] as num).toInt() : 0,

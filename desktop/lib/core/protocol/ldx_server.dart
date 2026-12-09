@@ -313,12 +313,12 @@ class LdxServer {
       return;
     }
     final identity = getIdentity();
-    final rawName = (payload['deviceName'] ?? '未知设备').toString();
+    final rawName = (payload['deviceName'] ?? 'Unknown Device').toString();
     final clippedName =
         rawName.length > 40 ? rawName.substring(0, 40) : rawName;
     session.peer = _LdxPeerInfo(
       id: (payload['deviceId'] ?? '').toString(),
-      name: clippedName.isEmpty ? '未知设备' : clippedName,
+      name: clippedName.isEmpty ? 'Unknown Device' : clippedName,
       platform: (payload['platform'] ?? 'unknown').toString(),
     );
     _send(session, LdxFrameType.helloAck, <String, dynamic>{

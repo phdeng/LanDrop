@@ -203,7 +203,7 @@ class TransferHttpServer {
           peerId != id.id &&
           peerPort > 0 &&
           peerPort <= 65535) {
-        var peerName = req.headers.value('x-landrop-name') ?? '未知设备';
+        var peerName = req.headers.value('x-landrop-name') ?? 'Unknown Device';
         try {
           peerName = Uri.decodeComponent(peerName);
         } catch (_) {}
@@ -264,7 +264,7 @@ class TransferHttpServer {
       _recentMessages[dedupeKey] = now;
     }
 
-    final senderName = (data['senderName'] ?? '未知设备').toString();
+    final senderName = (data['senderName'] ?? 'Unknown Device').toString();
     final text = (data['text'] as String);
     final clipped = text.length > 100000 ? text.substring(0, 100000) : text;
     onMessage(senderName, clipped, now.millisecondsSinceEpoch);
@@ -299,7 +299,7 @@ class TransferHttpServer {
     final totalSize = (data['totalSize'] is num)
         ? (data['totalSize'] as num).toInt()
         : files.fold<int>(0, (sum, f) => sum + f.size);
-    final senderName = (data['senderName'] ?? '未知设备').toString();
+    final senderName = (data['senderName'] ?? 'Unknown Device').toString();
     final fingerprint = jsonEncode(<String, dynamic>{
       'senderId': (data['senderId'] ?? '').toString(),
       'files': files.map((f) => f.toOfferJson()).toList(),

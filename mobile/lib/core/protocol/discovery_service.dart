@@ -217,12 +217,12 @@ class DiscoveryService {
 
     // 永远使用报文真实来源 IP，不信任对端自报地址。
     final host = datagram.address.address;
-    final name = (data['name'] ?? '未知设备').toString().trim();
+    final name = (data['name'] ?? 'Unknown Device').toString().trim();
     final platform = (data['platform'] ?? 'unknown').toString();
 
     upsertPeer(
       id: peerId,
-      name: name.isEmpty ? '未知设备' : name,
+      name: name.isEmpty ? 'Unknown Device' : name,
       host: host,
       port: port,
       platform: platform,

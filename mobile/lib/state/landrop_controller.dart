@@ -293,8 +293,11 @@ class LanDropController extends ChangeNotifier {
 
   /// 手动输入 IP（支持 `192.168.1.10` 或 `192.168.1.10:45672`）。
   Future<String?> addManualPeer(String rawInput) async {
+    final s = strings;
     final trimmed = rawInput.trim();
-    if (trimmed.isEmpty) return '请输入设备 IP 地址';
+    if (trimmed.isEmpty) {
+      return s.t('请输入设备 IP 地址', '請輸入裝置 IP 位址', 'Please enter a device IP address');
+    }
     var host = trimmed;
     var port = LanDropConstants.transferPort;
     if (trimmed.contains(':')) {
@@ -309,10 +312,18 @@ class LanDropController extends ChangeNotifier {
       timeout: const Duration(seconds: 4),
     );
     if (info == null) {
-      return '无法连接 $host:$port，请确认两台设备在同一 Wi-Fi 且对端已打开 LanDrop';
+      return s.t(
+        '无法连接 $host:$port，请确认两台设备在同一 Wi-Fi 且对端已打开 LanDrop',
+        '無法連線 $host:$port，請確認兩台裝置在同一 Wi-Fi 且對端已開啟 LanDrop',
+        'Cannot connect to $host:$port. Ensure both devices are on the same Wi-Fi with LanDrop open.',
+      );
     }
     if (info.id == identity.id) {
-      return '这是本机地址，请输入其他设备的 IP';
+      return s.t(
+        '这是本机地址，请输入其他设备的 IP',
+        '這是本機位址，請輸入其他裝置的 IP',
+        'This is your own device address. Enter another device\'s IP.',
+      );
     }
     _discovery.upsertPeer(
       id: info.id,
@@ -334,8 +345,11 @@ class LanDropController extends ChangeNotifier {
 
   /// 发送文本消息。
   Future<String?> sendText(PeerDevice peer, String text) async {
+    final s = strings;
     final content = text.trim();
-    if (content.isEmpty) return '消息不能为空';
+    if (content.isEmpty) {
+      return s.t('消息不能为空', '訊息不能為空', 'Message cannot be empty');
+    }
     try {
       await _httpClient.sendMessage(peer: peer, text: content);
       final record = TextMessageRecord(
@@ -349,12 +363,13 @@ class LanDropController extends ChangeNotifier {
       notifyListeners();
       return null;
     } catch (e) {
-      return '发送文本失败：$e';
+      return s.t('发送文本失败：$e', '傳送文字失敗：$e', 'Failed to send text: $e');
     }
   }
 
   /// 发送文件/图片：先探活获取最新 capabilities，支持 `ldx-stream-v1` 则走 LDX/1，否则自动回退 HTTP。
   Future<String?> sendFiles(PeerDevice peer, List<String> filePaths) async {
+    final s = strings;
     final metas = <TransferFileMeta>[];
     for (final path in filePaths) {
       final file = File(path);
@@ -365,7 +380,9 @@ class LanDropController extends ChangeNotifier {
         localPath: path,
       ));
     }
-    if (metas.isEmpty) return '没有可发送的有效文件';
+    if (metas.isEmpty) {
+      return s.t('没有可发送的有效文件', '沒有可傳送的有效檔案', 'No valid files to send');
+    }
 
     final probed = await _httpClient.probeWhoami(
       peer.host,
@@ -373,7 +390,11 @@ class LanDropController extends ChangeNotifier {
       timeout: const Duration(seconds: 4),
     );
     if (probed == null) {
-      return '无法连接 ${peer.name} (${peer.host}:${peer.port})';
+      return s.t(
+        '无法连接 ${peer.name} (${peer.host}:${peer.port})',
+        '無法連線 ${peer.name} (${peer.host}:${peer.port})',
+        'Cannot connect to ${peer.name} (${peer.host}:${peer.port})',
+      );
     }
 
     final useLdx = probed.supportsLdx;
@@ -432,14 +453,16 @@ class LanDropController extends ChangeNotifier {
           return null;
         }
         if (!result.accepted) {
+          final declinedMsg = result.error ??
+              s.t('对方拒绝了接收请求', '對方拒絕了接收請求', 'Transfer declined by receiver');
           _updateTransfer(
             transferId,
             (t) => t.copyWith(
               status: TransferStatus.failed,
-              errorMessage: result.error ?? '对方拒绝了接收请求',
+              errorMessage: declinedMsg,
             ),
           );
-          return result.error ?? '对方拒绝了接收请求';
+          return declinedMsg;
         }
         if (result.error != null) {
           _updateTransfer(
@@ -471,14 +494,16 @@ class LanDropController extends ChangeNotifier {
         );
         _httpCancelFlags.remove(transferId);
         if (!accepted) {
+          final declinedMsg =
+              s.t('对方拒绝了接收请求', '對方拒絕了接收請求', 'Transfer declined by receiver');
           _updateTransfer(
             transferId,
             (t) => t.copyWith(
               status: TransferStatus.failed,
-              errorMessage: '对方拒绝了接收请求',
+              errorMessage: declinedMsg,
             ),
           );
-          return '对方拒绝了接收请求';
+          return declinedMsg;
         }
       }
 
@@ -513,7 +538,7 @@ class LanDropController extends ChangeNotifier {
           errorMessage: e.toString(),
         ),
       );
-      return '发送失败：$e';
+      return s.t('发送失败：$e', '傳送失敗：$e', 'Send failed: $e');
     } finally {
       _syncWakelock();
     }
@@ -589,13 +614,24 @@ class LanDropController extends ChangeNotifier {
   Future<bool> _handleIncomingOffer(IncomingOffer offer) async {
     _incomingPeerNames[offer.transferId] = offer.senderName;
 
+    final s = strings;
     bool accepted;
     if (_autoAccept) {
       accepted = true;
       final summary = offer.files.length == 1
           ? offer.files.first.name
-          : '${offer.files.length} 个文件';
-      onInfoToast?.call('已自动接收来自 ${offer.senderName} 的 $summary');
+          : s.t(
+              '${offer.files.length} 个文件',
+              '${offer.files.length} 個檔案',
+              '${offer.files.length} file(s)',
+            );
+      onInfoToast?.call(
+        s.t(
+          '已自动接收来自 ${offer.senderName} 的 $summary',
+          '已自動接收來自 ${offer.senderName} 的 $summary',
+          'Auto-accepted $summary from ${offer.senderName}',
+        ),
+      );
     } else {
       final completer = Completer<bool>();
       final req = PendingOfferRequest(offer, completer);
@@ -615,8 +651,9 @@ class LanDropController extends ChangeNotifier {
         totalSize: offer.totalSize,
         transferredBytes: 0,
         fileCount: offer.files.length,
-        currentFileName:
-            offer.files.isNotEmpty ? offer.files.first.name : '文件',
+        currentFileName: offer.files.isNotEmpty
+            ? offer.files.first.name
+            : s.t('文件', '檔案', 'File'),
         status: TransferStatus.transferring,
         viaLdx: offer.viaLdx,
       );
@@ -667,7 +704,8 @@ class LanDropController extends ChangeNotifier {
     String savedPath,
     int size,
   ) {
-    final peerName = _incomingPeerNames[transferId] ?? '局域网设备';
+    final peerName = _incomingPeerNames[transferId] ??
+        strings.t('局域网设备', '區域網路裝置', 'LAN Device');
     unawaited(_storage
         .addFileHistory(FileHistoryRecord(
           id: _uuid.v4(),

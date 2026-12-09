@@ -392,8 +392,11 @@ class DesktopController extends ChangeNotifier {
   }
 
   Future<String?> addManualPeer(String rawInput) async {
+    final s = strings;
     final trimmed = rawInput.trim();
-    if (trimmed.isEmpty) return '请输入设备 IP 地址';
+    if (trimmed.isEmpty) {
+      return s.t('请输入设备 IP 地址', '請輸入裝置 IP 位址', 'Please enter a device IP address');
+    }
     var host = trimmed;
     var port = LanDropConstants.transferPort;
     if (trimmed.contains(':')) {
@@ -408,9 +411,15 @@ class DesktopController extends ChangeNotifier {
       timeout: const Duration(seconds: 4),
     );
     if (info == null) {
-      return '无法连接 $host:$port，请确认对端已打开 LanDrop 且防火墙已放行';
+      return s.t(
+        '无法连接 $host:$port，请确认对端已打开 LanDrop 且防火墙已放行',
+        '無法連線 $host:$port，請確認對端已開啟 LanDrop 且防火牆已放行',
+        'Cannot connect to $host:$port. Ensure LanDrop is open and allowed through the firewall.',
+      );
     }
-    if (info.id == identity.id) return '这是本机地址';
+    if (info.id == identity.id) {
+      return s.t('这是本机地址', '這是本機位址', 'This is your own device address');
+    }
     _discovery.upsertPeer(
       id: info.id,
       name: info.name,
@@ -453,14 +462,23 @@ class DesktopController extends ChangeNotifier {
       timestampMs: DateTime.now().millisecondsSinceEpoch,
     ));
     notifyListeners();
-    onToast?.call('截图已保存到本机：${p.basename(saved)}');
+    onToast?.call(
+      strings.t(
+        '截图已保存到本机：${p.basename(saved)}',
+        '截圖已儲存到本機：${p.basename(saved)}',
+        'Screenshot saved locally: ${p.basename(saved)}',
+      ),
+    );
   }
 
   // ---- 发送文本 / 文件 / 文件夹（含「本机」本地保存分支） ----
 
   Future<String?> sendText(PeerDevice peer, String text) async {
+    final s = strings;
     final content = text.trim();
-    if (content.isEmpty) return '消息不能为空';
+    if (content.isEmpty) {
+      return s.t('消息不能为空', '訊息不能為空', 'Message cannot be empty');
+    }
 
     if (peer.isLocal) {
       _messages = await _storage.addMessage(TextMessageRecord(
@@ -486,13 +504,16 @@ class DesktopController extends ChangeNotifier {
       notifyListeners();
       return null;
     } catch (e) {
-      return '发送文本失败：$e';
+      return s.t('发送文本失败：$e', '傳送文字失敗：$e', 'Failed to send text: $e');
     }
   }
 
   Future<String?> sendPaths(PeerDevice peer, List<String> rawPaths) async {
+    final s = strings;
     final metas = await expandPathsForTransfer(rawPaths);
-    if (metas.isEmpty) return '没有可发送的有效文件';
+    if (metas.isEmpty) {
+      return s.t('没有可发送的有效文件', '沒有可傳送的有效檔案', 'No valid files to send');
+    }
 
     // 「本机」虚拟设备：直接落盘到接收目录并写入历史，零网络流量
     if (peer.isLocal) {
@@ -523,7 +544,11 @@ class DesktopController extends ChangeNotifier {
     final totalSize = metas.fold<int>(0, (s, f) => s + f.size);
     final labelName = metas.length == 1
         ? metas.first.name
-        : '${p.basename(rawPaths.first)} 等 ${metas.length} 项';
+        : s.t(
+            '${p.basename(rawPaths.first)} 等 ${metas.length} 项',
+            '${p.basename(rawPaths.first)} 等 ${metas.length} 項',
+            '${p.basename(rawPaths.first)} & ${metas.length - 1} more',
+          );
 
     _transfers[transferId] = ActiveTransfer(
       transferId: transferId,
@@ -551,10 +576,14 @@ class DesktopController extends ChangeNotifier {
           transferId,
           (t) => t.copyWith(
             status: TransferStatus.failed,
-            errorMessage: '无法连接 ${peer.name}',
+            errorMessage: s.t('无法连接 ${peer.name}', '無法連線 ${peer.name}', 'Cannot connect to ${peer.name}'),
           ),
         );
-        return '无法连接 ${peer.name} (${peer.host}:${peer.port})';
+        return s.t(
+          '无法连接 ${peer.name} (${peer.host}:${peer.port})',
+          '無法連線 ${peer.name} (${peer.host}:${peer.port})',
+          'Cannot connect to ${peer.name} (${peer.host}:${peer.port})',
+        );
       }
 
       final useLdx = probed.supportsLdx;
@@ -606,7 +635,8 @@ class DesktopController extends ChangeNotifier {
           return null;
         }
         if (!result.accepted) {
-          final msg = result.error ?? '对方拒绝了接收请求';
+          final msg = result.error ??
+              s.t('对方拒绝了接收请求', '對方拒絕了接收請求', 'Transfer declined by receiver');
           _updateTransfer(
             transferId,
             (t) => t.copyWith(
@@ -653,14 +683,16 @@ class DesktopController extends ChangeNotifier {
         );
         _httpCancelFlags.remove(transferId);
         if (!accepted) {
+          final declinedMsg =
+              s.t('对方拒绝了接收请求', '對方拒絕了接收請求', 'Transfer declined by receiver');
           _updateTransfer(
             transferId,
             (t) => t.copyWith(
               status: TransferStatus.failed,
-              errorMessage: '对方拒绝了接收请求',
+              errorMessage: declinedMsg,
             ),
           );
-          return '对方拒绝了接收请求';
+          return declinedMsg;
         }
       }
 
@@ -698,7 +730,7 @@ class DesktopController extends ChangeNotifier {
           clearEta: true,
         ),
       );
-      return '发送失败：$e';
+      return s.t('发送失败：$e', '傳送失敗：$e', 'Send failed: $e');
     } finally {
       _speedTrackers.remove(transferId);
       _releaseSlot();
@@ -811,14 +843,25 @@ class DesktopController extends ChangeNotifier {
   }
 
   Future<bool> _handleIncomingOffer(IncomingOffer offer) async {
+    final s = strings;
     _incomingPeerNames[offer.transferId] = offer.senderName;
     bool accepted;
     if (_autoAccept) {
       accepted = true;
       final summary = offer.files.length == 1
           ? offer.files.first.name
-          : '${offer.files.length} 个文件';
-      onToast?.call('已自动接收来自 ${offer.senderName} 的 $summary');
+          : s.t(
+              '${offer.files.length} 个文件',
+              '${offer.files.length} 個檔案',
+              '${offer.files.length} file(s)',
+            );
+      onToast?.call(
+        s.t(
+          '已自动接收来自 ${offer.senderName} 的 $summary',
+          '已自動接收來自 ${offer.senderName} 的 $summary',
+          'Auto-accepted $summary from ${offer.senderName}',
+        ),
+      );
     } else {
       unawaited(DesktopIntegration.showAndFocusWindow());
       final completer = Completer<bool>();
@@ -838,8 +881,9 @@ class DesktopController extends ChangeNotifier {
         totalSize: offer.totalSize,
         transferredBytes: 0,
         fileCount: offer.files.length,
-        currentFileName:
-            offer.files.isNotEmpty ? offer.files.first.name : '文件',
+        currentFileName: offer.files.isNotEmpty
+            ? offer.files.first.name
+            : s.t('文件', '檔案', 'File'),
         status: TransferStatus.transferring,
         viaLdx: offer.viaLdx,
       );
@@ -861,7 +905,13 @@ class DesktopController extends ChangeNotifier {
     unawaited(_storage.addMessage(record).then((updated) {
       _messages = updated;
       notifyListeners();
-      onToast?.call('收到来自 $senderName 的文本消息');
+      onToast?.call(
+        strings.t(
+          '收到来自 $senderName 的文本消息',
+          '收到來自 $senderName 的文字訊息',
+          'New text message from $senderName',
+        ),
+      );
     }));
   }
 
@@ -894,7 +944,8 @@ class DesktopController extends ChangeNotifier {
     String savedPath,
     int size,
   ) {
-    final peerName = _incomingPeerNames[transferId] ?? '局域网设备';
+    final peerName = _incomingPeerNames[transferId] ??
+        strings.t('局域网设备', '區域網路裝置', 'LAN Device');
     _unreadFiles++;
     unawaited(_storage
         .addFileHistory(FileHistoryRecord(
