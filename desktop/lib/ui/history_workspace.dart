@@ -64,40 +64,25 @@ class _HistoryWorkspaceState extends State<HistoryWorkspace> {
       _ => images.map((e) => e.id).toList(),
     };
 
-    return LiquidGlass(
-      borderRadius: 24,
-      blurSigma: 20,
-      padding: const EdgeInsets.all(22),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    _selectionMode
-                        ? s.t('已选 ${_selectedIds.length} 项', '已選 ${_selectedIds.length} 項', '${_selectedIds.length} Selected')
-                        : s.t('历史记录', '歷史記錄', 'History'),
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    s.t(
-                      '消息 ${messages.length} · 文件 ${docs.length} · 图片 ${images.length}',
-                      '訊息 ${messages.length} · 檔案 ${docs.length} · 圖片 ${images.length}',
-                      'Messages ${messages.length} · Files ${docs.length} · Images ${images.length}',
-                    ),
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppTheme.mutedText(context),
-                    ),
-                  ),
-                ],
+              Text(
+                _selectionMode
+                    ? s.t('已选 ${_selectedIds.length} 项', '已選 ${_selectedIds.length} 項', '${_selectedIds.length} Selected')
+                    : s.t(
+                        '消息 ${messages.length} · 文件 ${docs.length} · 图片 ${images.length}',
+                        '訊息 ${messages.length} · 檔案 ${docs.length} · 圖片 ${images.length}',
+                        'Messages ${messages.length} · Files ${docs.length} · Images ${images.length}',
+                      ),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.mutedText(context),
+                ),
               ),
               const Spacer(),
               if (_selectionMode) ...<Widget>[

@@ -7,7 +7,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
-import 'core/constants.dart';
 import 'core/desktop/desktop_integration.dart';
 import 'core/protocol/path_expander.dart';
 import 'core/protocol/path_safety.dart';
@@ -89,7 +88,8 @@ class _DesktopShell extends StatefulWidget {
 
 class _DesktopShellState extends State<_DesktopShell>
     with WindowListener, TrayListener {
-  int _navIndex = 0; // 0: 发送, 1: 传输, 2: 历史
+  int _navIndex = 0; // 0: 发送, 1: 传输, 2: 历史, 3: 设置（独立页面）
+  int _lastContentTab = 0;
   String? _showingOfferId;
   final GlobalKey<SendWorkspaceState> _sendKey = GlobalKey<SendWorkspaceState>();
 
@@ -252,8 +252,10 @@ class _DesktopShellState extends State<_DesktopShell>
     _ensureWindowBrightnessSynced(context);
     final c = widget.controller;
     final s = context.s;
+    final isDark = AppTheme.isDark(context);
     final activeTasks = c.transfers.where((t) => t.isActive).toList();
     final primaryTask = activeTasks.isNotEmpty ? activeTasks.first : null;
+    final peer = c.selectedPeer;
 
     final navLabels = <String>[
       s.t('发送', '傳送', 'Send'),
@@ -264,6 +266,15 @@ class _DesktopShellState extends State<_DesktopShell>
           ? '${s.t('历史', '歷史', 'History')} (${c.unreadTotal})'
           : s.t('历史', '歷史', 'History'),
     ];
+
+    final contextTitle = switch (_navIndex) {
+      0 => peer.isLocal
+          ? s.t('保存到本机', '儲存到本機', 'Save to This Device')
+          : s.t('发送到 ${peer.name}', '傳送到 ${peer.name}', 'Send to ${peer.name}'),
+      1 => s.t('传输队列', '傳輸佇列', 'Transfers'),
+      2 => s.t('历史记录', '歷史記錄', 'History'),
+      _ => s.settings,
+    };
 
     return Shortcuts(
       shortcuts: <ShortcutActivator, Intent>{
@@ -286,241 +297,208 @@ class _DesktopShellState extends State<_DesktopShell>
         },
         child: Focus(
           autofocus: true,
-          child: LiquidBackground(
-            child: Scaffold(
-              backgroundColor: Colors.transparent,
-              body: Column(
-                children: <Widget>[
-                  // 顶部一体式可拖动区域：macOS 顶部独立 24px 交通灯安全带，下方紧凑工具条与主内容区左右严格对齐
-                  DragToMoveArea(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        if (Platform.isMacOS) const SizedBox(height: 24),
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            18,
-                            Platform.isMacOS ? 4 : 10,
-                            18,
-                            8,
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(7),
-                                child: Image.asset(
-                                  'assets/app-icon.png',
-                                  width: 26,
-                                  height: 26,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      const Text(
-                                        'LanDrop',
-                                        style: TextStyle(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w800,
-                                          height: 1.15,
+          child: Scaffold(
+            backgroundColor: AppTheme.canvasBg(context),
+            body: Row(
+              children: <Widget>[
+                // 左侧通顶通底 Apple 原生侧边栏（240px）
+                SidebarPanel(
+                  controller: c,
+                  onPeerSelected: () {
+                    if (_navIndex == 3) {
+                      setState(() => _navIndex = 0);
+                    }
+                  },
+                ),
+
+                // 全窗口唯一的 0.5pt 垂直发丝分割线
+                Container(
+                  width: 1,
+                  color: AppTheme.hairlineColor(context),
+                ),
+
+                // 右侧通顶通底纯色主画布（无卡片外框、无底线顶栏）
+                Expanded(
+                  child: Column(
+                    children: <Widget>[
+                      // 52px 无底线 Unified Toolbar
+                      DragToMoveArea(
+                        child: SizedBox(
+                          height: 52,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: <Widget>[
+                                Row(
+                                  children: <Widget>[
+                                    Flexible(
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 210,
                                         ),
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 1,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppTheme.primaryBlue
-                                              .withValues(alpha: 0.14),
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                        ),
-                                        child: const Text(
-                                          'v${LanDropConstants.appVersion}',
+                                        child: Text(
+                                          contextTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppTheme.primaryBlue,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppTheme.primaryText(context),
                                           ),
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 1),
-                                  Text(
-                                    c.localIps.isNotEmpty
-                                        ? '${c.localIps.first} · LDX ${c.ldxPort}'
-                                        : s.t('正在获取局域网地址...', '正在取得區域網路位址...', 'Detecting LAN address...'),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      height: 1.15,
-                                      color: AppTheme.mutedText(context),
                                     ),
-                                  ),
-                                ],
-                              ),
-                              const Spacer(),
-                              SizedBox(
-                                width: 232,
-                                child: LiquidSegmentedControl(
-                                  labels: navLabels,
-                                  selectedIndex: _navIndex,
-                                  height: 28,
-                                  padding: 3,
-                                  fontSize: 12.5,
-                                  onChanged: (i) {
-                                    setState(() => _navIndex = i);
-                                    if (i == 2) c.clearUnread();
-                                  },
-                                ),
-                              ),
-                              const Spacer(),
-                              LiquidTap(
-                                onTap: () =>
-                                    DesktopIntegration.openPath(c.downloadDir),
-                                child: LiquidGlass(
-                                  borderRadius: 999,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                    vertical: 6,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      const Icon(
-                                        Icons.folder_outlined,
-                                        size: 14.5,
+                                    const Spacer(),
+                                    CircleActionButton(
+                                      icon: Icons.folder_outlined,
+                                      tooltip: s.t('打开接收目录', '開啟接收目錄', 'Open Downloads'),
+                                      onPressed: () =>
+                                          DesktopIntegration.openPath(
+                                        c.downloadDir,
                                       ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        s.t('接收目录', '接收目錄', 'Downloads'),
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
+                                    ),
+                                    const SizedBox(width: 4),
+                                    CircleActionButton(
+                                      icon: isDark
+                                          ? Icons.light_mode_outlined
+                                          : Icons.dark_mode_outlined,
+                                      tooltip: s.t('切换浅色 / 深色模式', '切換淺色 / 深色模式', 'Toggle Light / Dark Mode'),
+                                      onPressed: _cycleThemeMode,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    CircleActionButton(
+                                      icon: Icons.settings_outlined,
+                                      tooltip: s.settings,
+                                      selected: _navIndex == 3,
+                                      onPressed: () {
+                                        setState(() {
+                                          if (_navIndex == 3) {
+                                            _navIndex = _lastContentTab;
+                                          } else {
+                                            _lastContentTab = _navIndex;
+                                            _navIndex = 3;
+                                          }
+                                        });
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                SizedBox(
+                                  width: 216,
+                                  child: LiquidSegmentedControl(
+                                    labels: navLabels,
+                                    selectedIndex: _navIndex == 3 ? -1 : _navIndex,
+                                    onChanged: (i) {
+                                      setState(() {
+                                        _navIndex = i;
+                                        _lastContentTab = i;
+                                      });
+                                      if (i == 2) c.clearUnread();
+                                    },
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              CircleActionButton(
-                                icon: AppTheme.isDark(context)
-                                    ? Icons.light_mode_rounded
-                                    : Icons.dark_mode_rounded,
-                                tooltip: s.t('切换浅色 / 深色模式', '切換淺色 / 深色模式', 'Toggle Light / Dark Mode'),
-                                size: 30,
-                                iconSize: 15,
-                                onPressed: _cycleThemeMode,
-                              ),
-                              const SizedBox(width: 6),
-                              CircleActionButton(
-                                icon: Icons.settings_rounded,
-                                tooltip: s.settings,
-                                size: 30,
-                                iconSize: 15,
-                                onPressed: () => showDialog<void>(
-                                  context: context,
-                                  builder: (_) => SettingsDialog(controller: c),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: AppTheme.borderColor(context)
-                              .withValues(alpha: 0.45),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // 中间主区域：左侧常驻液态侧栏 + 右侧大工作区
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      child: Row(
-                        children: <Widget>[
-                          SidebarPanel(controller: c),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: IndexedStack(
-                              index: _navIndex,
-                              children: <Widget>[
-                                SendWorkspace(key: _sendKey, controller: c),
-                                QueueWorkspace(controller: c),
-                                HistoryWorkspace(controller: c),
                               ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
 
-                  // 底部液态状态栏
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-                    child: LiquidGlass(
-                      borderRadius: 16,
-                      blurSigma: 16,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
+                      // 主内容区（发送 / 传输 / 历史 / 独立设置页面）
+                      Expanded(
+                        child: IndexedStack(
+                          index: _navIndex,
+                          children: <Widget>[
+                            SendWorkspace(key: _sendKey, controller: c),
+                            QueueWorkspace(controller: c),
+                            HistoryWorkspace(controller: c),
+                            SettingsWorkspace(controller: c),
+                          ],
+                        ),
                       ),
-                      child: Row(
-                        children: <Widget>[
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: AppTheme.emerald,
-                              shape: BoxShape.circle,
+
+                      // 右栏底部 26px 极简状态条
+                      Container(
+                        height: 26,
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(
+                              color: AppTheme.subtleHairline(context),
+                              width: 0.5,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            s.t(
-                              '局域网发现已开启（UDP 45671 · HTTP / LDX）',
-                              '區域網路探索已開啟（UDP 45671 · HTTP / LDX）',
-                              'LAN discovery active (UDP 45671 · HTTP / LDX)',
-                            ),
-                            style: const TextStyle(fontSize: 12.5),
-                          ),
-                          const Spacer(),
-                          if (primaryTask != null) ...<Widget>[
-                            Text(
-                              '${primaryTask.currentFileName} · ${(primaryTask.progress * 100).round()}% · ${formatSpeed(primaryTask.bytesPerSecond)}',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.primaryBlue,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? AppTheme.emeraldDark
+                                    : AppTheme.emerald,
+                                shape: BoxShape.circle,
                               ),
                             ),
-                          ] else
-                            Text(
-                              s.t('暂无进行中的传输', '暫無進行中的傳輸', 'No active transfers'),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: AppTheme.mutedText(context),
+                            const SizedBox(width: 7),
+                            if (primaryTask != null)
+                              Expanded(
+                                child: Text(
+                                  '${primaryTask.currentFileName} · ${(primaryTask.progress * 100).round()}% · ${formatSpeed(primaryTask.bytesPerSecond)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontFeatures: const <FontFeature>[
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    color: AppTheme.accent(context),
+                                  ),
+                                ),
+                              )
+                            else
+                              Text(
+                                s.t(
+                                  '局域网已就绪 · UDP 45671',
+                                  '區域網路已就緒 · UDP 45671',
+                                  'LAN Ready · UDP 45671',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppTheme.tertiaryText(context),
+                                ),
+                              ),
+                            if (primaryTask == null) const Spacer(),
+                            const SizedBox(width: 12),
+                            MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: GestureDetector(
+                                onTap: () => DesktopIntegration.openPath(
+                                  c.downloadDir,
+                                ),
+                                child: Text(
+                                  s.t(
+                                    '保存至 ${c.downloadDir}',
+                                    '儲存至 ${c.downloadDir}',
+                                    'Save to ${c.downloadDir}',
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppTheme.tertiaryText(context),
+                                  ),
+                                ),
                               ),
                             ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

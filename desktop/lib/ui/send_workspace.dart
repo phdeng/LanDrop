@@ -173,45 +173,30 @@ class SendWorkspaceState extends State<SendWorkspace> {
     final s = context.s;
     final peer = widget.controller.selectedPeer;
 
-    return LiquidGlass(
-      borderRadius: 24,
-      blurSigma: 20,
-      padding: const EdgeInsets.all(22),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      peer.isLocal
-                          ? s.t('保存到本机', '儲存到本機', 'Save to This Device')
-                          : s.t('发送到 ${peer.name}', '傳送到 ${peer.name}', 'Send to ${peer.name}'),
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      peer.isLocal
-                          ? s.t('直接保存到本机接收目录，不经过网络', '直接儲存到本機接收目錄，不經過網路', 'Save directly to local folder without network transfer')
-                          : '${peer.host}:${peer.port}'
-                              '${peer.supportsLdx ? s.t(' · LDX 极速通道', ' · LDX 極速通道', ' · LDX Fast Stream') : s.t(' · HTTP 通道', ' · HTTP 通道', ' · HTTP')}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.mutedText(context),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  peer.isLocal
+                      ? s.t('直接保存到本机接收目录，不经过网络', '直接儲存到本機接收目錄，不經過網路', 'Save directly to local folder without network transfer')
+                      : '${peer.host}:${peer.port}'
+                          '${peer.supportsLdx ? s.t(' · LDX 极速通道', ' · LDX 極速通道', ' · LDX Fast Stream') : s.t(' · HTTP 通道', ' · HTTP 通道', ' · HTTP')}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                    color: AppTheme.mutedText(context),
+                  ),
                 ),
               ),
               SizedBox(
-                width: 280,
+                width: 240,
                 child: LiquidSegmentedControl(
                   labels: <String>[
                     s.t('图片 / 截图', '圖片 / 截圖', 'Images'),
@@ -224,7 +209,7 @@ class SendWorkspaceState extends State<SendWorkspace> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           Expanded(
             child: switch (_modeIndex) {
               0 => _buildImagePane(context),
@@ -238,7 +223,6 @@ class SendWorkspaceState extends State<SendWorkspace> {
   }
 
   Widget _buildImagePane(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
     final activePath = _imagePaths.isNotEmpty
         ? _imagePaths[_activeImageIdx.clamp(0, _imagePaths.length - 1)]
         : null;
@@ -267,16 +251,14 @@ class SendWorkspaceState extends State<SendWorkspace> {
               width: double.infinity,
               decoration: BoxDecoration(
                 color: _dragging
-                    ? AppTheme.primaryBlue.withValues(alpha: 0.12)
-                    : (isDark
-                        ? const Color(0xFF0F172A).withValues(alpha: 0.55)
-                        : const Color(0xFFF1F5F9).withValues(alpha: 0.65)),
-                borderRadius: BorderRadius.circular(20),
+                    ? AppTheme.accent(context).withValues(alpha: 0.08)
+                    : AppTheme.recessedBg(context),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: _dragging
-                      ? AppTheme.primaryBlue
-                      : AppTheme.borderColor(context),
-                  width: _dragging ? 2 : 1.2,
+                      ? AppTheme.accent(context)
+                      : AppTheme.subtleHairline(context),
+                  width: _dragging ? 1.5 : 1,
                 ),
               ),
               child: activePath != null && File(activePath).existsSync()
@@ -517,7 +499,6 @@ class SendWorkspaceState extends State<SendWorkspace> {
   }
 
   Widget _buildFilePane(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
     return Column(
       children: <Widget>[
         Expanded(
@@ -537,16 +518,14 @@ class SendWorkspaceState extends State<SendWorkspace> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: _dragging
-                    ? AppTheme.primaryBlue.withValues(alpha: 0.12)
-                    : (isDark
-                        ? const Color(0xFF0F172A).withValues(alpha: 0.55)
-                        : const Color(0xFFF1F5F9).withValues(alpha: 0.65)),
-                borderRadius: BorderRadius.circular(20),
+                    ? AppTheme.accent(context).withValues(alpha: 0.08)
+                    : AppTheme.recessedBg(context),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: _dragging
-                      ? AppTheme.primaryBlue
-                      : AppTheme.borderColor(context),
-                  width: _dragging ? 2 : 1.2,
+                      ? AppTheme.accent(context)
+                      : AppTheme.subtleHairline(context),
+                  width: _dragging ? 1.5 : 1,
                 ),
               ),
               child: _filePaths.isEmpty

@@ -1,184 +1,212 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
-/// LanDrop 统一设计系统（高性能 Liquid Glass + 丝滑微动效 + 浅色/深色双主题）。
-///
-/// 性能原则：
-/// 1. 背景流体光晕隔离在独立 RepaintBoundary 中，仅做极低开销静态光晕层，避免每帧触发全屏重绘；
-/// 2. 普通卡片默认采用纯半透明镜面渐变 + 双层立体描边（0 saveLayer），仅在少数关键悬浮层按需启用轻量 blur；
-/// 3. 交互动画统一收敛至 180-220ms + easeOutCubic，保证 120Hz 高刷屏跟手零延迟。
+/// LanDrop 桌面端 Apple macOS Sequoia 原生视觉系统：
+/// 零背景渐变、零多余线框、通顶双栏 Split View 材质反差与无框交互控件。
 class AppTheme {
   AppTheme._();
 
-  static const Color primaryBlue = Color(0xFF2563EB);
-  static const Color primaryIndigo = Color(0xFF4F46E5);
-  static const Color emerald = Color(0xFF10B981);
-  static const Color lightCanvas = Color(0xFFE7EDF6);
-  static const Color lightCard = Color(0xFFFFFFFF);
-  static const Color lightBorder = Color(0xFFCBD5E1);
-  static const Color darkCanvas = Color(0xFF070B12);
-  static const Color darkCard = Color(0xFF172033);
-  static const Color darkBorder = Color(0xFF334155);
+  // ---- Apple System Colors ----
+  static const Color primaryBlue = Color(0xFF007AFF);
+  static const Color primaryBlueDark = Color(0xFF0A84FF);
+  static const Color emerald = Color(0xFF34C759);
+  static const Color emeraldDark = Color(0xFF30D158);
+  static const Color amber = Color(0xFFFF9500);
+  static const Color destructiveLight = Color(0xFFFF3B30);
+  static const Color destructiveDark = Color(0xFFFF453A);
 
-  static const LinearGradient heroGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: <Color>[primaryBlue, primaryIndigo],
-  );
+  // ---- Surfaces ----
+  static const Color lightCanvas = Color(0xFFFFFFFF);
+  static const Color darkCanvas = Color(0xFF1E1E1E);
+
+  static const Color lightSidebar = Color(0xFFF3F3F5);
+  static const Color darkSidebar = Color(0xFF242426);
+
+  static const Color lightRecessed = Color(0xFFF7F7F9);
+  static const Color darkRecessed = Color(0xFF252527);
+
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color accent(BuildContext context) =>
+      isDark(context) ? primaryBlueDark : primaryBlue;
+
+  static Color canvasBg(BuildContext context) =>
+      isDark(context) ? darkCanvas : lightCanvas;
+
+  static Color sidebarBg(BuildContext context) =>
+      isDark(context) ? darkSidebar : lightSidebar;
+
+  static Color recessedBg(BuildContext context) =>
+      isDark(context) ? darkRecessed : lightRecessed;
+
+  static Color hairlineColor(BuildContext context) => isDark(context)
+      ? Colors.white.withValues(alpha: 0.085)
+      : Colors.black.withValues(alpha: 0.08);
+
+  static Color subtleHairline(BuildContext context) => isDark(context)
+      ? Colors.white.withValues(alpha: 0.06)
+      : Colors.black.withValues(alpha: 0.055);
+
+  static Color primaryText(BuildContext context) =>
+      isDark(context) ? const Color(0xFFF5F5F7) : const Color(0xFF1D1D1F);
+
+  static Color mutedText(BuildContext context) =>
+      isDark(context) ? const Color(0xFF98989D) : const Color(0xFF6E6E73);
+
+  static Color tertiaryText(BuildContext context) =>
+      isDark(context) ? const Color(0xFF636366) : const Color(0xFF8E8E93);
+
+  static Color borderColor(BuildContext context) => isDark(context)
+      ? Colors.white.withValues(alpha: 0.10)
+      : Colors.black.withValues(alpha: 0.10);
+
+  static Color hoverFill(BuildContext context) => isDark(context)
+      ? Colors.white.withValues(alpha: 0.07)
+      : Colors.black.withValues(alpha: 0.05);
+
+  static Color cardColor(BuildContext context) => recessedBg(context);
 
   static ThemeData light() {
-    final scheme = ColorScheme.fromSeed(
+    final colorScheme = ColorScheme.fromSeed(
       seedColor: primaryBlue,
       brightness: Brightness.light,
       primary: primaryBlue,
-      surface: lightCard,
+      error: destructiveLight,
+      surface: lightCanvas,
     );
     return ThemeData(
       useMaterial3: true,
-      colorScheme: scheme,
-      scaffoldBackgroundColor: Colors.transparent,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        titleTextStyle: TextStyle(
-          fontSize: 26,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFF0F172A),
-          letterSpacing: -0.5,
-        ),
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: lightCard.withValues(alpha: 0.96),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
-      ),
-      bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: lightCard.withValues(alpha: 0.96),
-        surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-      ),
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: lightCanvas,
+      dividerColor: Colors.black.withValues(alpha: 0.08),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF1D1D1F),
+        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: lightCanvas,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: Colors.black.withValues(alpha: 0.08)),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: primaryBlue,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          minimumSize: const Size(0, 30),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xFF1D1D1F),
+          backgroundColor: Colors.white,
+          side: BorderSide(color: Colors.black.withValues(alpha: 0.12)),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          minimumSize: const Size(0, 30),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: primaryBlue,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          minimumSize: const Size(0, 28),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
         ),
       ),
     );
   }
 
   static ThemeData dark() {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF3B82F6),
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: primaryBlueDark,
       brightness: Brightness.dark,
-      primary: const Color(0xFF3B82F6),
-      surface: darkCard,
+      primary: primaryBlueDark,
+      error: destructiveDark,
+      surface: darkCanvas,
     );
     return ThemeData(
       useMaterial3: true,
-      colorScheme: scheme,
-      scaffoldBackgroundColor: Colors.transparent,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        titleTextStyle: TextStyle(
-          fontSize: 26,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFFF1F5F9),
-          letterSpacing: -0.5,
-        ),
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: darkCard.withValues(alpha: 0.96),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
-      ),
-      bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: darkCard.withValues(alpha: 0.96),
-        surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-      ),
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: darkCanvas,
+      dividerColor: Colors.white.withValues(alpha: 0.085),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF2C2C2E),
+        contentTextStyle: const TextStyle(color: Color(0xFFF5F5F7), fontSize: 13),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: const Color(0xFF262628),
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: primaryBlueDark,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          minimumSize: const Size(0, 30),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xFFF5F5F7),
+          backgroundColor: const Color(0xFF2C2C2E),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          minimumSize: const Size(0, 30),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: primaryBlueDark,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          minimumSize: const Size(0, 28),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
         ),
       ),
     );
   }
 
-  static bool isDark(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark;
-
-  static Color cardColor(BuildContext context) =>
-      isDark(context) ? darkCard : lightCard;
-
-  static Color borderColor(BuildContext context) =>
-      isDark(context) ? darkBorder : lightBorder;
-
-  static Color mutedText(BuildContext context) =>
-      isDark(context) ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-
+  /// 克制单色平台图标样式（不再五颜六色分散焦点）。
   static ({IconData icon, Color bg, Color fg}) platformStyle(String platform) {
-    switch (platform.toLowerCase()) {
-      case 'darwin':
-      case 'macos':
-        return (
-          icon: Icons.laptop_mac_rounded,
-          bg: const Color(0xFF64748B),
-          fg: Colors.white,
-        );
-      case 'win32':
-      case 'windows':
-        return (
-          icon: Icons.desktop_windows_rounded,
-          bg: const Color(0xFF0EA5E9),
-          fg: Colors.white,
-        );
-      case 'linux':
-        return (
-          icon: Icons.computer_rounded,
-          bg: const Color(0xFFF59E0B),
-          fg: Colors.white,
-        );
-      case 'ios':
-        return (
-          icon: Icons.phone_iphone_rounded,
-          bg: const Color(0xFF3B82F6),
-          fg: Colors.white,
-        );
-      case 'android':
-        return (
-          icon: Icons.android_rounded,
-          bg: const Color(0xFF10B981),
-          fg: Colors.white,
-        );
-      default:
-        return (
-          icon: Icons.devices_rounded,
-          bg: const Color(0xFF6366F1),
-          fg: Colors.white,
-        );
-    }
+    final icon = switch (platform.toLowerCase()) {
+      'darwin' || 'macos' => Icons.laptop_mac_rounded,
+      'win32' || 'windows' => Icons.desktop_windows_rounded,
+      'ios' => Icons.phone_iphone_rounded,
+      'android' => Icons.phone_android_rounded,
+      'linux' => Icons.terminal_rounded,
+      _ => Icons.devices_rounded,
+    };
+    return (
+      icon: icon,
+      bg: Colors.transparent,
+      fg: const Color(0xFF6E6E73),
+    );
   }
 }
 
-/// 高性能环境流体光晕背景：绘制在独立 RepaintBoundary 缓存层，零每帧重绘开销，
-/// 主题切换时平滑过渡，保证前景所有切换与滚动稳定满帧。
+/// 纯色无渐变画布包装（兼容既有调用点，彻底消除渐变背景）。
 class LiquidBackground extends StatelessWidget {
   const LiquidBackground({super.key, required this.child});
 
@@ -186,89 +214,14 @@ class LiquidBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-    final baseColor = isDark ? AppTheme.darkCanvas : AppTheme.lightCanvas;
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      color: baseColor,
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          RepaintBoundary(
-            child: CustomPaint(
-              isComplex: true,
-              willChange: false,
-              painter: _StaticAuraPainter(isDark: isDark),
-            ),
-          ),
-          child,
-        ],
-      ),
+    return ColoredBox(
+      color: AppTheme.canvasBg(context),
+      child: child,
     );
   }
 }
 
-class _StaticAuraPainter extends CustomPainter {
-  const _StaticAuraPainter({required this.isDark});
-
-  final bool isDark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    void drawBlob(Offset center, double radius, Color color) {
-      final paint = Paint()
-        ..shader = RadialGradient(
-          colors: <Color>[color, color.withValues(alpha: 0)],
-        ).createShader(Rect.fromCircle(center: center, radius: radius));
-      canvas.drawCircle(center, radius, paint);
-    }
-
-    final w = size.width;
-    final h = size.height;
-
-    if (isDark) {
-      drawBlob(
-        Offset(w * 0.16, h * 0.14),
-        w * 0.56,
-        const Color(0xFF2563EB).withValues(alpha: 0.26),
-      );
-      drawBlob(
-        Offset(w * 0.86, h * 0.34),
-        w * 0.52,
-        const Color(0xFF6366F1).withValues(alpha: 0.20),
-      );
-      drawBlob(
-        Offset(w * 0.30, h * 0.86),
-        w * 0.50,
-        const Color(0xFF0EA5E9).withValues(alpha: 0.16),
-      );
-    } else {
-      drawBlob(
-        Offset(w * 0.16, h * 0.14),
-        w * 0.56,
-        const Color(0xFF3B82F6).withValues(alpha: 0.20),
-      );
-      drawBlob(
-        Offset(w * 0.86, h * 0.34),
-        w * 0.52,
-        const Color(0xFF8B5CF6).withValues(alpha: 0.15),
-      );
-      drawBlob(
-        Offset(w * 0.30, h * 0.86),
-        w * 0.50,
-        const Color(0xFF14B8A6).withValues(alpha: 0.13),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _StaticAuraPainter oldDelegate) =>
-      oldDelegate.isDark != isDark;
-}
-
-/// 轻快弹性按压微交互（80ms 轻压 / 180ms 弹性回弹，跟手无延迟）。
+/// 克制微交互按压容器（100ms 轻柔缩放）。
 class LiquidTap extends StatefulWidget {
   const LiquidTap({
     super.key,
@@ -290,26 +243,26 @@ class LiquidTap extends StatefulWidget {
 class _LiquidTapState extends State<LiquidTap> {
   bool _pressed = false;
 
-  void _setPressed(bool v) {
-    if (_pressed == v) return;
-    setState(() => _pressed = v);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final interactive = widget.onTap != null || widget.onLongPress != null;
-    if (!interactive) return widget.child;
-
     return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTapDown: (_) => _setPressed(true),
-      onTapUp: (_) => _setPressed(false),
-      onTapCancel: () => _setPressed(false),
+      behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
+      onTapDown: (_) {
+        if (widget.onTap != null || widget.onLongPress != null) {
+          setState(() => _pressed = true);
+        }
+      },
+      onTapUp: (_) {
+        if (_pressed) setState(() => _pressed = false);
+      },
+      onTapCancel: () {
+        if (_pressed) setState(() => _pressed = false);
+      },
       child: AnimatedScale(
         scale: _pressed ? widget.pressedScale : 1.0,
-        duration: Duration(milliseconds: _pressed ? 80 : 180),
+        duration: const Duration(milliseconds: 90),
         curve: Curves.easeOutCubic,
         child: widget.child,
       ),
@@ -317,19 +270,17 @@ class _LiquidTapState extends State<LiquidTap> {
   }
 }
 
-/// 高性能液态玻璃容器：
-/// - 默认 `useBlur = false`：采用镜面高光渐变 + 双层立体描边 + 轻阴影，0 saveLayer，满帧丝滑；
-/// - 关键悬浮层可显式开启 `useBlur = true`（如悬浮导航栏）叠加轻量高斯模糊。
+/// 轻盈柔和材质容器（替代厚重毛玻璃框，无阴影或极轻分隔）。
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
     super.key,
     required this.child,
-    this.borderRadius = 22,
-    this.blurSigma = 10,
+    this.borderRadius = 12,
+    this.blurSigma = 0,
     this.useBlur = false,
     this.padding,
     this.borderColor,
-    this.borderWidth = 1,
+    this.borderWidth = 0.5,
     this.opacity,
   });
 
@@ -344,87 +295,30 @@ class LiquidGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-    final fillOpacity = opacity ?? (isDark ? 0.86 : 0.90);
-    final topColor = (isDark ? const Color(0xFF1E293B) : Colors.white)
-        .withValues(alpha: fillOpacity);
-    final bottomColor =
-        (isDark ? const Color(0xFF131C2E) : const Color(0xFFF8FAFC))
-            .withValues(alpha: (fillOpacity - 0.08).clamp(0.2, 1.0));
-    final outerStroke = borderColor ??
-        (isDark
-            ? const Color(0xFF64748B).withValues(alpha: 0.38)
-            : const Color(0xFF94A3B8).withValues(alpha: 0.34));
-    final innerHighlight = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.white.withValues(alpha: 0.88);
-
-    final innerContent = Container(
+    return Container(
+      padding: padding,
       decoration: BoxDecoration(
+        color: AppTheme.recessedBg(context),
         borderRadius: BorderRadius.circular(borderRadius),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[topColor, bottomColor],
-        ),
-        border: Border.all(color: outerStroke, width: borderWidth),
+        border: borderColor != null
+            ? Border.all(color: borderColor!, width: borderWidth)
+            : null,
       ),
-      child: Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(
-            (borderRadius - borderWidth).clamp(0.0, borderRadius),
-          ),
-          border: Border.all(color: innerHighlight, width: 0.8),
-        ),
-        child: child,
-      ),
-    );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(borderRadius),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: (isDark ? Colors.black : const Color(0xFF0F172A))
-                .withValues(alpha: isDark ? 0.36 : 0.07),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-          BoxShadow(
-            color: (isDark ? Colors.black : const Color(0xFF1E293B))
-                .withValues(alpha: isDark ? 0.24 : 0.04),
-            blurRadius: 4,
-            offset: const Offset(0, 1.5),
-          ),
-        ],
-      ),
-      child: useBlur
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(borderRadius),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-                child: innerContent,
-              ),
-            )
-          : ClipRRect(
-              borderRadius: BorderRadius.circular(borderRadius),
-              child: innerContent,
-            ),
+      child: child,
     );
   }
 }
 
-/// 极速丝滑液态滑块分段切换器（200ms easeOutCubic，无 BackdropFilter 拖累，零延迟响应）。
+/// macOS Sequoia 原生风格分段控制器（高 28px，纯白滑块 + 极轻阴影）。
 class LiquidSegmentedControl extends StatelessWidget {
   const LiquidSegmentedControl({
     super.key,
     required this.labels,
     required this.selectedIndex,
     required this.onChanged,
-    this.height = 36,
-    this.fontSize = 13.5,
-    this.padding = 4,
+    this.height = 26,
+    this.fontSize = 12.5,
+    this.padding = 2,
   });
 
   final List<String> labels;
@@ -438,22 +332,16 @@ class LiquidSegmentedControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
     final count = labels.length;
-    final alignX = count <= 1 ? 0.0 : -1.0 + (2.0 * selectedIndex / (count - 1));
-    final outerRadius = (height + padding * 2) / 2;
-    final innerRadius = height / 2;
+    final safeIdx = selectedIndex.clamp(0, count - 1);
+    final alignX = count <= 1 ? 0.0 : -1.0 + (2.0 * safeIdx / (count - 1));
 
     return Container(
       padding: EdgeInsets.all(padding),
       decoration: BoxDecoration(
         color: isDark
-            ? const Color(0xFF0F172A).withValues(alpha: 0.84)
-            : const Color(0xFFD5DFEE).withValues(alpha: 0.82),
-        borderRadius: BorderRadius.circular(outerRadius),
-        border: Border.all(
-          color: isDark
-              ? const Color(0xFF475569).withValues(alpha: 0.42)
-              : const Color(0xFF94A3B8).withValues(alpha: 0.36),
-        ),
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.black.withValues(alpha: 0.055),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: LayoutBuilder(
         builder: (ctx, constraints) {
@@ -462,34 +350,31 @@ class LiquidSegmentedControl extends StatelessWidget {
             height: height,
             child: Stack(
               children: <Widget>[
-                AnimatedAlign(
-                  alignment: Alignment(alignX, 0),
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  child: Container(
-                    width: itemWidth,
-                    height: height,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF2563EB).withValues(alpha: 0.46)
-                          : Colors.white,
-                      borderRadius: BorderRadius.circular(innerRadius),
-                      border: Border.all(
+                if (selectedIndex >= 0 && selectedIndex < count)
+                  AnimatedAlign(
+                    alignment: Alignment(alignX, 0),
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: Container(
+                      width: itemWidth,
+                      height: height,
+                      decoration: BoxDecoration(
                         color: isDark
-                            ? const Color(0xFF60A5FA).withValues(alpha: 0.45)
-                            : const Color(0xFFCBD5E1).withValues(alpha: 0.65),
+                            ? const Color(0xFF3A3A3C)
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(6),
+                        boxShadow: isDark
+                            ? null
+                            : <BoxShadow>[
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.10),
+                                  blurRadius: 2,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ],
                       ),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: Colors.black
-                              .withValues(alpha: isDark ? 0.28 : 0.09),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
                     ),
                   ),
-                ),
                 Row(
                   children: List<Widget>.generate(count, (i) {
                     final active = selectedIndex == i;
@@ -500,14 +385,14 @@ class LiquidSegmentedControl extends StatelessWidget {
                         child: Center(
                           child: Text(
                             labels[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: fontSize,
                               fontWeight:
-                                  active ? FontWeight.w700 : FontWeight.w500,
+                                  active ? FontWeight.w600 : FontWeight.w400,
                               color: active
-                                  ? (isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A))
+                                  ? AppTheme.primaryText(ctx)
                                   : AppTheme.mutedText(ctx),
                             ),
                           ),
@@ -525,52 +410,79 @@ class LiquidSegmentedControl extends StatelessWidget {
   }
 }
 
-/// 顶栏统一圆形玻璃按钮。
-class CircleActionButton extends StatelessWidget {
+/// macOS 无框工具栏图标按钮（默认完全无底无框，Hover 才浮现柔和圆角底色）。
+class CircleActionButton extends StatefulWidget {
   const CircleActionButton({
     super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
     this.loading = false,
-    this.size = 38,
-    this.iconSize = 19,
+    this.selected = false,
+    this.size = 28,
+    this.iconSize = 16,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
   final bool loading;
+  final bool selected;
   final double size;
   final double iconSize;
 
   @override
+  State<CircleActionButton> createState() => _CircleActionButtonState();
+}
+
+class _CircleActionButtonState extends State<CircleActionButton> {
+  bool _hovering = false;
+
+  @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
+    final enabled = !widget.loading && widget.onPressed != null;
+    final activeColor = AppTheme.accent(context);
+    final bgColor = widget.selected
+        ? activeColor.withValues(alpha: isDark ? 0.20 : 0.12)
+        : (_hovering && enabled
+            ? AppTheme.hoverFill(context)
+            : Colors.transparent);
+    final fgColor = !enabled
+        ? AppTheme.tertiaryText(context)
+        : (widget.selected
+            ? activeColor
+            : (_hovering
+                ? AppTheme.primaryText(context)
+                : (isDark
+                    ? const Color(0xFFAEAEB2)
+                    : const Color(0xFF515154))));
+
     return Tooltip(
-      message: tooltip,
-      child: LiquidTap(
-        onTap: loading ? null : onPressed,
-        pressedScale: 0.92,
-        child: LiquidGlass(
-          borderRadius: 999,
-          child: SizedBox(
-            width: size,
-            height: size,
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _hovering = true),
+        onExit: (_) => setState(() => _hovering = false),
+        child: LiquidTap(
+          onTap: enabled ? widget.onPressed : null,
+          pressedScale: 0.94,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(6),
+            ),
             child: Center(
-              child: loading
+              child: widget.loading
                   ? SizedBox(
-                      width: iconSize - 2,
-                      height: iconSize - 2,
-                      child: const CircularProgressIndicator(strokeWidth: 2),
+                      width: widget.iconSize - 2,
+                      height: widget.iconSize - 2,
+                      child: const CircularProgressIndicator(strokeWidth: 1.8),
                     )
-                  : Icon(
-                      icon,
-                      size: iconSize,
-                      color: isDark
-                          ? const Color(0xFFE2E8F0)
-                          : const Color(0xFF1E293B),
-                    ),
+                  : Icon(widget.icon, size: widget.iconSize, color: fgColor),
             ),
           ),
         ),
@@ -579,14 +491,14 @@ class CircleActionButton extends StatelessWidget {
   }
 }
 
-/// 统一高性能液态玻璃卡片容器。
+/// 轻盈 Apple 分组/列表项表面（无重边框、无重阴影）。
 class SurfaceCard extends StatelessWidget {
   const SurfaceCard({
     super.key,
     required this.child,
     this.padding,
     this.margin,
-    this.borderRadius = 20,
+    this.borderRadius = 10,
     this.borderColor,
     this.borderWidth = 1,
     this.onTap,
@@ -604,11 +516,15 @@ class SurfaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final card = LiquidGlass(
-      borderRadius: borderRadius,
+    final card = Container(
       padding: padding,
-      borderColor: borderColor,
-      borderWidth: borderWidth,
+      decoration: BoxDecoration(
+        color: AppTheme.recessedBg(context),
+        borderRadius: BorderRadius.circular(borderRadius),
+        border: borderColor != null
+            ? Border.all(color: borderColor!, width: borderWidth)
+            : Border.all(color: AppTheme.subtleHairline(context), width: 0.5),
+      ),
       child: child,
     );
 

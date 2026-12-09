@@ -19,37 +19,25 @@ class QueueWorkspace extends StatelessWidget {
     final tasks = controller.transfers;
     final activeCount = controller.activeTransferCount;
 
-    return LiquidGlass(
-      borderRadius: 24,
-      blurSigma: 20,
-      padding: const EdgeInsets.all(22),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    s.t('传输队列', '傳輸佇列', 'Transfer Queue'),
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    tasks.isEmpty
-                        ? s.t('暂无传输任务', '暫無傳輸任務', 'No transfers yet')
-                        : s.t(
-                            '进行中 $activeCount 项 · 共 ${tasks.length} 项（并发上限 ${controller.maxConcurrent}）',
-                            '進行中 $activeCount 項 · 共 ${tasks.length} 項（並發上限 ${controller.maxConcurrent}）',
-                            '$activeCount active · ${tasks.length} total (max ${controller.maxConcurrent})',
-                          ),
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppTheme.mutedText(context),
-                    ),
-                  ),
-                ],
+              Text(
+                tasks.isEmpty
+                    ? s.t('暂无传输任务', '暫無傳輸任務', 'No transfers yet')
+                    : s.t(
+                        '进行中 $activeCount 项 · 共 ${tasks.length} 项（并发上限 ${controller.maxConcurrent}）',
+                        '進行中 $activeCount 項 · 共 ${tasks.length} 項（並發上限 ${controller.maxConcurrent}）',
+                        '$activeCount active · ${tasks.length} total (max ${controller.maxConcurrent})',
+                      ),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.mutedText(context),
+                ),
               ),
               const Spacer(),
               OutlinedButton.icon(

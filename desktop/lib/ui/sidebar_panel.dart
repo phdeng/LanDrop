@@ -1,45 +1,52 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../core/models/models.dart';
 import '../l10n/app_strings.dart';
 import '../state/desktop_controller.dart';
 import 'app_theme.dart';
+import 'text_input_dialog.dart';
 
-/// 左侧常驻液态玻璃设备侧栏（与视觉稿左栏 1:1 对齐）：
-/// 顶部动态极光 Hero 本机卡 + 中部局域网设备流 + 底部通过 IP 连接。
+/// Apple macOS Sequoia 通顶双栏左侧边栏（宽 240px，通顶通底，无外框卡片）。
 class SidebarPanel extends StatefulWidget {
-  const SidebarPanel({super.key, required this.controller});
+  const SidebarPanel({
+    super.key,
+    required this.controller,
+    this.onPeerSelected,
+  });
 
   final DesktopController controller;
+  final VoidCallback? onPeerSelected;
 
   @override
   State<SidebarPanel> createState() => _SidebarPanelState();
 }
 
 class _SidebarPanelState extends State<SidebarPanel> {
-  final TextEditingController _ipController = TextEditingController();
-  bool _connecting = false;
-
-  @override
-  void dispose() {
-    _ipController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _connectManualIp() async {
-    final text = _ipController.text.trim();
-    if (text.isEmpty || _connecting) return;
-    setState(() => _connecting = true);
-    final err = await widget.controller.addManualPeer(text);
+  Future<void> _showManualIpDialog() async {
+    final s = context.s;
+    final input = await showDialog<String>(
+      context: context,
+      builder: (_) => TextInputDialog(
+        title: s.t('通过 IP 连接设备', '透過 IP 連線裝置', 'Connect by IP'),
+        confirmLabel: s.t('连接', '連線', 'Connect'),
+        labelText: s.t('IP 地址（可选 :端口）', 'IP 位址（可選 :連接埠）', 'IP Address (optional :port)'),
+        hintText: '192.168.1.100',
+        keyboardType: TextInputType.url,
+      ),
+    );
+    if (input == null || input.trim().isEmpty || !mounted) return;
+    final err = await widget.controller.addManualPeer(input.trim());
     if (!mounted) return;
-    setState(() => _connecting = false);
     if (err == null) {
-      _ipController.clear();
+      widget.onPeerSelected?.call();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            context.s.t('已成功连接并添加设备', '已成功連線並新增裝置', 'Device connected and added'),
+            s.t('已成功连接并添加设备', '已成功連線並新增裝置', 'Device connected and added'),
           ),
         ),
       );
@@ -52,141 +59,332 @@ class _SidebarPanelState extends State<SidebarPanel> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final s = context.s;
-    final peers = controller.allPeers;
+    final localPeer = controller.localPeer;
+    final remotePeers = controller.remotePeers;
     final selectedId = controller.selectedPeer.id;
+    final online = controller.localIps.isNotEmpty;
+    final primaryIp = online
+        ? controller.localIps.first
+        : s.t('未连接局域网', '未連線區域網路', 'LAN Offline');
 
-    return SizedBox(
-      width: 276,
-      child: LiquidGlass(
-        borderRadius: 24,
-        blurSigma: 20,
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            _DesktopHeroCard(
+    return Container(
+      width: 240,
+      color: AppTheme.sidebarBg(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          // 顶部 52px 区域：macOS 左侧自然承载原生红黄绿交通灯，右侧放无框「+」手动添加 IP
+          DragToMoveArea(
+            child: SizedBox(
+              height: 52,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: Platform.isMacOS ? 76 : 14,
+                  right: 10,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    if (!Platform.isMacOS) ...<Widget>[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: Image.asset(
+                          'assets/app-icon.png',
+                          width: 20,
+                          height: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        'LanDrop',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.primaryText(context),
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
+                    CircleActionButton(
+                      icon: Icons.add_rounded,
+                      tooltip: s.t('通过 IP 连接', '透過 IP 連線', 'Connect by IP'),
+                      size: 28,
+                      iconSize: 17,
+                      onPressed: _showManualIpDialog,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // 去色块化的「本机」首项锚点（自然融于侧栏，点击可选中本机或复制 IP）
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
+            child: _LocalIdentityRow(
               deviceName: controller.identity.name,
-              primaryIp: controller.localIps.isNotEmpty
-                  ? controller.localIps.first
-                  : s.t('未连接局域网', '未連線區域網路', 'LAN Offline'),
-              online: controller.localIps.isNotEmpty,
-              ldxPort: controller.ldxPort,
+              localTag: s.localDevice,
+              ipText: online
+                  ? '$primaryIp · LDX ${controller.ldxPort}'
+                  : primaryIp,
+              online: online,
+              selected: selectedId == localPeer.id,
+              onTap: () {
+                controller.selectPeer(localPeer.id);
+                widget.onPeerSelected?.call();
+              },
+              onCopyIp: online
+                  ? () {
+                      Clipboard.setData(ClipboardData(text: primaryIp));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            s.t(
+                              '已复制本机 IP：$primaryIp',
+                              '已複製本機 IP：$primaryIp',
+                              'Copied local IP: $primaryIp',
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                  : null,
             ),
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                children: <Widget>[
-                  Text(
-                    '${s.t('局域网设备', '區域網路裝置', 'LAN Devices')} (${controller.remotePeers.length})',
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const Spacer(),
-                  Tooltip(
-                    message: s.t('重新扫描局域网', '重新掃描區域網路', 'Rescan LAN'),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: controller.isScanning
-                          ? null
-                          : () => controller.refreshNetwork(),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: controller.isScanning
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : Icon(
-                                Icons.refresh_rounded,
-                                size: 17,
-                                color: AppTheme.mutedText(context),
-                              ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: ListView.builder(
-                itemCount: peers.length,
-                itemBuilder: (ctx, idx) {
-                  final peer = peers[idx];
-                  final selected = peer.id == selectedId;
-                  return _PeerSidebarItem(
-                    peer: peer,
-                    selected: selected,
-                    onTap: () => controller.selectPeer(peer.id),
-                    onRemove: (peer.manual && !peer.isLocal)
-                        ? () => controller.removeManualPeer(peer.id)
-                        : null,
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
+          ),
+
+          // 「附近设备」分组头 + 极简无框刷新图标
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 10, 6),
+            child: Row(
               children: <Widget>[
-                Expanded(
-                  child: TextField(
-                    controller: _ipController,
-                    onSubmitted: (_) => _connectManualIp(),
-                    style: const TextStyle(fontSize: 13),
-                    decoration: InputDecoration(
-                      hintText: s.t('通过 IP 连接', '透過 IP 連線', 'Connect by IP'),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
+                Text(
+                  remotePeers.isEmpty
+                      ? s.t('附近设备', '附近裝置', 'Nearby Devices')
+                      : '${s.t('附近设备', '附近裝置', 'Nearby Devices')} (${remotePeers.length})',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.tertiaryText(context),
+                    letterSpacing: 0.2,
+                  ),
+                ),
+                const Spacer(),
+                CircleActionButton(
+                  icon: Icons.refresh_rounded,
+                  tooltip: s.t('重新扫描局域网', '重新掃描區域網路', 'Rescan LAN'),
+                  loading: controller.isScanning,
+                  size: 24,
+                  iconSize: 14,
+                  onPressed: controller.isScanning
+                      ? null
+                      : () => controller.refreshNetwork(),
+                ),
+              ],
+            ),
+          ),
+
+          // 局域网设备列表（macOS Finder 原生柔和选中态，无硬框）
+          Expanded(
+            child: remotePeers.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    child: Text(
+                      s.t(
+                        '正在发现同一局域网设备，或点击右上角 + 手动输入 IP。',
+                        '正在探索同一區域網路裝置，或點擊右上角 + 手動輸入 IP。',
+                        'Searching for devices on the same LAN, or click + to add by IP.',
                       ),
-                      filled: true,
-                      fillColor: AppTheme.isDark(context)
-                          ? const Color(0xFF0F172A).withValues(alpha: 0.7)
-                          : Colors.white.withValues(alpha: 0.75),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: AppTheme.borderColor(context),
-                        ),
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.45,
+                        color: AppTheme.tertiaryText(context),
                       ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: AppTheme.borderColor(context),
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: AppTheme.primaryBlue,
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    itemCount: remotePeers.length,
+                    itemBuilder: (ctx, idx) {
+                      final peer = remotePeers[idx];
+                      final selected = peer.id == selectedId;
+                      return _PeerSidebarItem(
+                        peer: peer,
+                        selected: selected,
+                        onTap: () {
+                          controller.selectPeer(peer.id);
+                          widget.onPeerSelected?.call();
+                        },
+                        onRemove: peer.manual
+                            ? () => controller.removeManualPeer(peer.id)
+                            : null,
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LocalIdentityRow extends StatefulWidget {
+  const _LocalIdentityRow({
+    required this.deviceName,
+    required this.localTag,
+    required this.ipText,
+    required this.online,
+    required this.selected,
+    required this.onTap,
+    this.onCopyIp,
+  });
+
+  final String deviceName;
+  final String localTag;
+  final String ipText;
+  final bool online;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback? onCopyIp;
+
+  @override
+  State<_LocalIdentityRow> createState() => _LocalIdentityRowState();
+}
+
+class _LocalIdentityRowState extends State<_LocalIdentityRow> {
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final accent = AppTheme.accent(context);
+    final bg = widget.selected
+        ? accent.withValues(alpha: isDark ? 0.22 : 0.11)
+        : (_hovering ? AppTheme.hoverFill(context) : Colors.transparent);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: <Widget>[
+              Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.black.withValues(alpha: 0.055),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.laptop_mac_rounded,
+                      size: 16,
+                      color: widget.selected
+                          ? accent
+                          : AppTheme.primaryText(context),
+                    ),
+                  ),
+                  Positioned(
+                    right: -1,
+                    bottom: -1,
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: widget.online
+                            ? (isDark ? AppTheme.emeraldDark : AppTheme.emerald)
+                            : AppTheme.amber,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppTheme.sidebarBg(context),
                           width: 1.5,
                         ),
                       ),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: Text(
+                            widget.deviceName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.primaryText(context),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          widget.localTag,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.tertiaryText(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      widget.ipText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                        color: AppTheme.mutedText(context),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                CircleActionButton(
-                  icon: Icons.link_rounded,
-                  tooltip: s.t('连接此 IP', '連線此 IP', 'Connect IP'),
-                  loading: _connecting,
-                  onPressed: _connectManualIp,
+              ),
+              if (_hovering && widget.onCopyIp != null)
+                GestureDetector(
+                  onTap: widget.onCopyIp,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.copy_rounded,
+                      size: 13,
+                      color: AppTheme.mutedText(context),
+                    ),
+                  ),
                 ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _PeerSidebarItem extends StatelessWidget {
+class _PeerSidebarItem extends StatefulWidget {
   const _PeerSidebarItem({
     required this.peer,
     required this.selected,
@@ -200,256 +398,95 @@ class _PeerSidebarItem extends StatelessWidget {
   final VoidCallback? onRemove;
 
   @override
+  State<_PeerSidebarItem> createState() => _PeerSidebarItemState();
+}
+
+class _PeerSidebarItemState extends State<_PeerSidebarItem> {
+  bool _hovering = false;
+
+  @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final style = peer.isLocal
-        ? (
-            icon: Icons.save_alt_rounded,
-            bg: const Color(0xFF4F46E5),
-            fg: Colors.white,
-          )
-        : AppTheme.platformStyle(peer.platform);
+    final accent = AppTheme.accent(context);
+    final style = AppTheme.platformStyle(widget.peer.platform);
+
+    final bg = widget.selected
+        ? accent.withValues(alpha: isDark ? 0.22 : 0.11)
+        : (_hovering ? AppTheme.hoverFill(context) : Colors.transparent);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: LiquidTap(
-        onTap: onTap,
-        pressedScale: 0.97,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          decoration: BoxDecoration(
-            color: selected
-                ? (isDark
-                    ? AppTheme.primaryBlue.withValues(alpha: 0.24)
-                    : const Color(0xFFEFF6FF))
-                : (isDark
-                    ? Colors.white.withValues(alpha: 0.04)
-                    : Colors.white.withValues(alpha: 0.65)),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected
-                  ? AppTheme.primaryBlue
-                  : AppTheme.borderColor(context).withValues(alpha: 0.7),
-              width: selected ? 1.6 : 1,
+      padding: const EdgeInsets.only(bottom: 2),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovering = true),
+        onExit: (_) => setState(() => _hovering = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(7),
             ),
-          ),
-          child: Row(
-            children: <Widget>[
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: style.bg,
-                  borderRadius: BorderRadius.circular(11),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  style.icon,
+                  size: 19,
+                  color: widget.selected
+                      ? accent
+                      : (isDark
+                          ? const Color(0xFFAEAEB2)
+                          : const Color(0xFF515154)),
                 ),
-                child: Icon(style.icon, color: style.fg, size: 20),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      peer.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        widget.peer.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight:
+                              widget.selected ? FontWeight.w600 : FontWeight.w500,
+                          color: AppTheme.primaryText(context),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      peer.isLocal
-                          ? context.s.t('直接保存到本机', '直接儲存到本機', 'Save directly to this device')
-                          : '${peer.platformLabel} · ${peer.host}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
+                      const SizedBox(height: 1),
+                      Text(
+                        '${widget.peer.platformLabel}${widget.peer.supportsLdx ? ' · LDX' : ''} · ${widget.peer.host}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontFeatures: const <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                          color: AppTheme.mutedText(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_hovering && widget.onRemove != null)
+                  GestureDetector(
+                    onTap: widget.onRemove,
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 14,
                         color: AppTheme.mutedText(context),
                       ),
                     ),
-                  ],
-                ),
-              ),
-              if (peer.supportsLdx)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
                   ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryBlue.withValues(
-                      alpha: isDark ? 0.28 : 0.12,
-                    ),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'LDX',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: isDark
-                          ? const Color(0xFF93C5FD)
-                          : AppTheme.primaryBlue,
-                    ),
-                  ),
-                ),
-              if (onRemove != null) ...<Widget>[
-                const SizedBox(width: 2),
-                InkWell(
-                  onTap: onRemove,
-                  borderRadius: BorderRadius.circular(999),
-                  child: Padding(
-                    padding: const EdgeInsets.all(2),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 14,
-                      color: AppTheme.mutedText(context),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DesktopHeroCard extends StatelessWidget {
-  const _DesktopHeroCard({
-    required this.deviceName,
-    required this.primaryIp,
-    required this.online,
-    required this.ldxPort,
-  });
-
-  final String deviceName;
-  final String primaryIp;
-  final bool online;
-  final int ldxPort;
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[
-              Color(0xFF2563EB),
-              Color(0xFF4F46E5),
-              Color(0xFF3B82F6),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: AppTheme.primaryBlue.withValues(alpha: 0.26),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: online ? AppTheme.emerald : Colors.amberAccent,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  online
-                      ? context.s.t('局域网在线', '區域網路在線', 'LAN Online')
-                      : context.s.t('未连接局域网', '未連線區域網路', 'LAN Offline'),
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              deviceName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: <Widget>[
-                _MiniGlassTag(
-                  text: primaryIp,
-                  onTap: online
-                      ? () {
-                          Clipboard.setData(ClipboardData(text: primaryIp));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                context.s.t(
-                                  '已复制本机 IP：$primaryIp',
-                                  '已複製本機 IP：$primaryIp',
-                                  'Copied local IP: $primaryIp',
-                                ),
-                              ),
-                            ),
-                          );
-                        }
-                      : null,
-                ),
-                _MiniGlassTag(text: 'LDX · $ldxPort'),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniGlassTag extends StatelessWidget {
-  const _MiniGlassTag({required this.text, this.onTap});
-
-  final String text;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          text,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
           ),
         ),
       ),
