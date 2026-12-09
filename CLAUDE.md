@@ -69,3 +69,4 @@ cd mobile && flutter pub get && flutter analyze && flutter test
 - **Flutter 3.50+ 静态分析**：`desktop/analysis_options.yaml` 与 `mobile/analysis_options.yaml` 已配置忽略 `deprecated_member_use` 信息级提示，保持 `flutter analyze` 为 `0 issues`。
 - **代码与文案约定**：UI 文案、错误提示与代码注释统一使用**简体中文**（专有名词与标识符除外）。
 - **打包边界**：Flutter 桌面端不支持跨操作系统交叉编译；Windows 与 Linux 包通过 `.github/workflows/build-all.yml` 或在对应操作系统运行 `scripts/` 下的脚本构建。
+- **版本号约定**：小版本修复不升级版本号；自下一次正式发版起，`desktop/pubspec.yaml` 与 `mobile/pubspec.yaml` 保持相同主版本号对齐（例如统一升级至 `2.1.0+1`）。
