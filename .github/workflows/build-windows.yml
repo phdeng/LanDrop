@@ -1,0 +1,69 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Target GitHub Release tag to update (e.g. v2.0.0)'
+        required: true
+        default: 'v2.0.0'
+  push:
+    branches:
+      - main
+    paths:
+      - 'scripts/windows_installer.iss'
+      - 'scripts/package_windows.ps1'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Analyze & Test Windows desktop
+        working-directory: desktop
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Ensure Inno Setup is installed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") -and -not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Build & Package Windows installer (.exe)
+        shell: pwsh
+        run: ./scripts/package_windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LanDrop-Windows-Installer
+          path: |
+            dist/LanDrop-*-Windows-x64-Setup.exe
+            dist/SHA256SUMS-windows.txt
+      - name: Remove legacy Windows zip from Release (if exists)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v2.0.0' }}
+        run: |
+          $assets = gh release view $env:RELEASE_TAG --json assets --jq '.assets[].name' 2>$null
+          if ($assets) {
+            foreach ($name in $assets) {
+              if ($name -like 'LanDrop-*-Windows-x64.zip') {
+                Write-Host "Deleting legacy zip asset: $name"
+                gh release delete-asset $env:RELEASE_TAG $name --yes
+              }
+            }
+          }
+      - name: Upload Windows Installer to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag || 'v2.0.0' }}
+          files: dist/LanDrop-*-Windows-x64-Setup.exe
