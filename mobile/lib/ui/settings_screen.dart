@@ -253,7 +253,7 @@ class SettingsScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              s.t('收到新消息自动跳转', '收到新訊息自動跳轉', 'Auto-Switch on New Message'),
+                              s.t('收到内容自动跳转', '收到內容自動跳轉', 'Auto-Switch on Incoming'),
                               style: const TextStyle(
                                 fontSize: 15.5,
                                 fontWeight: FontWeight.w600,
@@ -262,9 +262,9 @@ class SettingsScreen extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               s.t(
-                                '收到文本、图片或文件后自动切换到「新消息」页展示',
-                                '收到文字、圖片或檔案後自動切換到「新訊息」頁顯示',
-                                'Open Inbox automatically when new content arrives',
+                                '收到文本、图片或文件后自动切换到「新接收」页展示',
+                                '收到文字、圖片或檔案後自動切換到「新接收」頁顯示',
+                                'Open Incoming view automatically when new content arrives',
                               ),
                               style: TextStyle(
                                 fontSize: 12.5,

@@ -121,6 +121,7 @@ class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
   void _openInboxTab() {
     if (!mounted) return;
     setState(() => _tabIndex = 1);
+    unawaited(widget.controller.markAllInboxRead());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _inboxKey.currentState?.resetAndScrollToTop();
     });
@@ -378,11 +379,14 @@ class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
         bottomNavigationBar: _FloatingNavBar(
           selectedIndex: _tabIndex,
           inboxUnreadCount: widget.controller.unreadInboxCount,
-          historyUnreadCount: widget.controller.unreadHistoryCount,
           onSelected: (i) {
             if (_tabIndex == i) return;
             setState(() => _tabIndex = i);
-            if (i == 2) widget.controller.clearUnreadHistory();
+            if (i == 1) {
+              unawaited(widget.controller.markAllInboxRead());
+            } else if (i == 2) {
+              widget.controller.clearUnreadHistory();
+            }
           },
         ),
       ),
@@ -443,13 +447,11 @@ class _FloatingNavBar extends StatelessWidget {
   const _FloatingNavBar({
     required this.selectedIndex,
     required this.inboxUnreadCount,
-    required this.historyUnreadCount,
     required this.onSelected,
   });
 
   final int selectedIndex;
   final int inboxUnreadCount;
-  final int historyUnreadCount;
   final ValueChanged<int> onSelected;
 
   @override
@@ -506,7 +508,7 @@ class _FloatingNavBar extends StatelessWidget {
                       _NavItem(
                         icon: Icons.inbox_outlined,
                         activeIcon: Icons.inbox_rounded,
-                        label: context.s.t('新消息', '新訊息', 'Inbox'),
+                        label: context.s.t('新接收', '新接收', 'Incoming'),
                         selected: selectedIndex == 1,
                         badgeCount: inboxUnreadCount,
                         onTap: () => onSelected(1),
@@ -516,7 +518,6 @@ class _FloatingNavBar extends StatelessWidget {
                         activeIcon: Icons.history_rounded,
                         label: context.s.t('历史', '歷史', 'History'),
                         selected: selectedIndex == 2,
-                        badgeCount: historyUnreadCount,
                         onTap: () => onSelected(2),
                       ),
                       _NavItem(

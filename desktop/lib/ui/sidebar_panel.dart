@@ -247,7 +247,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
               children: <Widget>[
                 _SidebarNavRow(
                   icon: Icons.inbox_rounded,
-                  label: s.t('新消息', '新訊息', 'Inbox'),
+                  label: s.t('新接收', '新接收', 'Incoming'),
                   selected: widget.activeSection == DesktopSection.inbox,
                   badgeCount: controller.unreadInboxCount,
                   onTap: () => widget.onSelectSection(DesktopSection.inbox),
@@ -263,7 +263,6 @@ class _SidebarPanelState extends State<SidebarPanel> {
                   icon: Icons.history_rounded,
                   label: s.t('历史记录', '歷史記錄', 'History'),
                   selected: widget.activeSection == DesktopSection.history,
-                  badgeCount: controller.unreadTotal,
                   onTap: () => widget.onSelectSection(DesktopSection.history),
                 ),
                 _SidebarNavRow(

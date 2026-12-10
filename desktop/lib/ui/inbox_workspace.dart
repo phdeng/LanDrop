@@ -270,7 +270,7 @@ class InboxWorkspaceState extends State<InboxWorkspace> {
             ),
             const SizedBox(height: 10),
             Text(
-              s.t('暂无收到的新消息', '暫無收到的新訊息', 'No Incoming Messages Yet'),
+              s.t('暂无新接收内容', '暫無新接收內容', 'No Incoming Items Yet'),
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,

@@ -25,23 +25,46 @@ class InboxScreen extends StatefulWidget {
 }
 
 class InboxScreenState extends State<InboxScreen> {
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _allScrollController = ScrollController();
+  late final PageController _pageController;
   int _filterIndex = 0; // 0: 全部, 1: 文本, 2: 图片, 3: 文件
 
   @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(initialPage: _filterIndex);
+  }
+
+  @override
   void dispose() {
-    _scrollController.dispose();
+    _allScrollController.dispose();
+    _pageController.dispose();
     super.dispose();
   }
 
-  /// 新消息到达自动切入时回到全部筛选并平滑滚至顶部。
+  void _switchTab(int index, {bool animatePage = true}) {
+    if (_filterIndex == index) return;
+    setState(() => _filterIndex = index);
+    if (animatePage && _pageController.hasClients) {
+      _pageController.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  /// 新接收内容到达自动切入时回到全部筛选并平滑滚至顶部。
   void resetAndScrollToTop() {
     if (!mounted) return;
     if (_filterIndex != 0) {
       setState(() => _filterIndex = 0);
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
     }
-    if (_scrollController.hasClients && _scrollController.offset > 0) {
-      _scrollController.animateTo(
+    if (_allScrollController.hasClients && _allScrollController.offset > 0) {
+      _allScrollController.animateTo(
         0,
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
@@ -49,9 +72,9 @@ class InboxScreenState extends State<InboxScreen> {
     }
   }
 
-  List<IncomingFeedItem> _filteredItems() {
+  List<IncomingFeedItem> _itemsForTab(int tabIndex) {
     final all = widget.controller.incomingFeed;
-    return switch (_filterIndex) {
+    return switch (tabIndex) {
       1 => all.where((e) => e.type == IncomingItemType.text).toList(),
       2 => all.where((e) => e.type == IncomingItemType.image).toList(),
       3 => all.where((e) => e.type == IncomingItemType.file).toList(),
@@ -306,7 +329,6 @@ class InboxScreenState extends State<InboxScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final s = context.s;
-    final items = _filteredItems();
     final unreadCount = c.unreadInboxCount;
 
     return Scaffold(
@@ -314,7 +336,7 @@ class InboxScreenState extends State<InboxScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(s.t('新消息', '新訊息', 'Inbox')),
+            Text(s.t('新接收', '新接收', 'Incoming')),
             Text(
               unreadCount > 0
                   ? s.t('刚刚收到 $unreadCount 条新内容', '剛剛收到 $unreadCount 筆新內容', '$unreadCount new item(s)')
@@ -329,33 +351,6 @@ class InboxScreenState extends State<InboxScreen> {
             ),
           ],
         ),
-        actions: <Widget>[
-          CircleActionButton(
-            icon: Icons.done_all_rounded,
-            tooltip: s.t('全部标为已读', '全部標為已讀', 'Mark All Read'),
-            onPressed: unreadCount == 0 ? null : () => c.markAllInboxRead(),
-          ),
-          const SizedBox(width: 8),
-          CircleActionButton(
-            icon: c.autoSwitchOnIncoming
-                ? Icons.bolt_rounded
-                : Icons.bolt_outlined,
-            tooltip: c.autoSwitchOnIncoming
-                ? s.t('已开启自动跳转（点击关闭）', '已開啟自動跳轉（點擊關閉）', 'Auto-switch ON')
-                : s.t('已关闭自动跳转（点击开启）', '已關閉自動跳轉（點擊開啟）', 'Auto-switch OFF'),
-            onPressed: () {
-              final next = !c.autoSwitchOnIncoming;
-              c.setAutoSwitchOnIncoming(next);
-              _showSnack(
-                context,
-                next
-                    ? s.t('已开启收到新消息自动跳转', '已開啟收到新訊息自動跳轉', 'Auto-switch enabled')
-                    : s.t('已关闭收到新消息自动跳转', '已關閉收到新訊息自動跳轉', 'Auto-switch disabled'),
-              );
-            },
-          ),
-          const SizedBox(width: 16),
-        ],
       ),
       body: Column(
         children: <Widget>[
@@ -369,63 +364,80 @@ class InboxScreenState extends State<InboxScreen> {
                 s.t('文件', '檔案', 'Files'),
               ],
               selectedIndex: _filterIndex,
-              onChanged: (i) => setState(() => _filterIndex = i),
+              onChanged: _switchTab,
             ),
           ),
           Expanded(
-            child: items.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Icon(
-                            Icons.inbox_outlined,
-                            size: 46,
-                            color: AppTheme.mutedText(context),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            s.t('暂无收到的新消息', '暫無收到的新訊息', 'No Incoming Messages Yet'),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            s.t(
-                              '电脑或其他手机发来的文本、图片和文件将自动展示在这里',
-                              '電腦或其他手機傳來的文字、圖片和檔案將自動顯示在這裡',
-                              'Texts, images, and files from LAN devices appear here automatically',
-                            ),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: AppTheme.mutedText(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 112),
-                    itemCount: items.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (ctx, idx) {
-                      final item = items[idx];
-                      final unread = c.isIncomingUnread(item);
-                      return RepaintBoundary(
-                        child: _buildCard(ctx, item, unread: unread),
-                      );
-                    },
-                  ),
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: 4,
+              onPageChanged: (idx) => _switchTab(idx, animatePage: false),
+              itemBuilder: (ctx, tabIdx) => _buildTabFeed(ctx, c, tabIdx),
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildTabFeed(
+    BuildContext context,
+    LanDropController c,
+    int tabIdx,
+  ) {
+    final s = context.s;
+    final items = _itemsForTab(tabIdx);
+    if (items.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.inbox_outlined,
+                size: 46,
+                color: AppTheme.mutedText(context),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                s.t('暂无新接收内容', '暫無新接收內容', 'No Incoming Items Yet'),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                s.t(
+                  '电脑或其他手机发来的文本、图片和文件将自动展示在这里',
+                  '電腦或其他手機傳來的文字、圖片和檔案將自動顯示在這裡',
+                  'Texts, images, and files from LAN devices appear here automatically',
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppTheme.mutedText(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      controller: tabIdx == 0 ? _allScrollController : null,
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 112),
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (ctx, idx) {
+        final item = items[idx];
+        final unread = c.isIncomingUnread(item);
+        return RepaintBoundary(
+          child: _buildCard(ctx, item, unread: unread),
+        );
+      },
     );
   }
 

@@ -217,7 +217,7 @@ class _DesktopShellState extends State<_DesktopShell>
     });
   }
 
-  void _openInboxAndScrollTop() {
+  void _openInboxAndScrollTop({bool markRead = true}) {
     if (!mounted) return;
     setState(() {
       _section = DesktopSection.inbox;
@@ -227,12 +227,15 @@ class _DesktopShellState extends State<_DesktopShell>
         _historyKey.currentState?.exitSelectionMode();
       }
     });
+    if (markRead) {
+      unawaited(widget.controller.markAllInboxRead());
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _inboxKey.currentState?.scrollToTop();
     });
   }
 
-  /// 收到新消息（文本/图片/文件）后的自动跳转与防打断路由。
+  /// 收到新接收内容（文本/图片/文件）后的自动跳转与防打断路由。
   Future<void> _handleIncomingContentArrived(IncomingFeedItem latest) async {
     if (!mounted) return;
     final c = widget.controller;
@@ -265,13 +268,20 @@ class _DesktopShellState extends State<_DesktopShell>
       return;
     }
 
-    _openInboxAndScrollTop();
+    final visible = await DesktopIntegration.isWindowVisible();
+    if (!mounted) return;
+    _openInboxAndScrollTop(markRead: visible || c.bringWindowToFrontOnIncoming);
 
-    if (c.bringWindowToFrontOnIncoming) {
-      final visible = await DesktopIntegration.isWindowVisible();
-      if (!visible) {
-        await DesktopIntegration.showAndFocusWindow();
-      }
+    if (!visible && c.bringWindowToFrontOnIncoming) {
+      await DesktopIntegration.showAndFocusWindow();
+    }
+  }
+
+  @override
+  void onWindowFocus() {
+    if (_section == DesktopSection.inbox &&
+        widget.controller.unreadInboxCount > 0) {
+      unawaited(widget.controller.markAllInboxRead());
     }
   }
 
@@ -457,7 +467,11 @@ class _DesktopShellState extends State<_DesktopShell>
                           _historyKey.currentState?.exitSelectionMode();
                         }
                       });
-                      if (next == DesktopSection.history) c.clearUnread();
+                      if (next == DesktopSection.inbox) {
+                        unawaited(c.markAllInboxRead());
+                      } else if (next == DesktopSection.history) {
+                        c.clearUnread();
+                      }
                     },
                     onSelectPeer: (peerId) {
                       final needSwitch = _section != DesktopSection.send;
@@ -765,7 +779,7 @@ class _DesktopShellState extends State<_DesktopShell>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              s.t('新消息', '新訊息', 'Inbox'),
+              s.t('新接收', '新接收', 'Incoming'),
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
@@ -798,24 +812,7 @@ class _DesktopShellState extends State<_DesktopShell>
             onChanged: (i) => setState(() => _inboxFilter = i),
           ),
         );
-        rightActions = <Widget>[
-          CircleActionButton(
-            icon: Icons.done_all_rounded,
-            tooltip: s.t('全部标为已读', '全部標為已讀', 'Mark All Read'),
-            onPressed: unreadCount == 0 ? null : () => c.markAllInboxRead(),
-          ),
-          const SizedBox(width: 4),
-          CircleActionButton(
-            icon: c.autoSwitchOnIncoming
-                ? Icons.bolt_rounded
-                : Icons.bolt_outlined,
-            tooltip: c.autoSwitchOnIncoming
-                ? s.t('已开启收到新消息自动跳转（点击关闭）', '已開啟收到新訊息自動跳轉（點擊關閉）', 'Auto-switch ON (click to disable)')
-                : s.t('已关闭收到新消息自动跳转（点击开启）', '已關閉收到新訊息自動跳轉（點擊開啟）', 'Auto-switch OFF (click to enable)'),
-            selected: c.autoSwitchOnIncoming,
-            onPressed: () => c.setAutoSwitchOnIncoming(!c.autoSwitchOnIncoming),
-          ),
-        ];
+        rightActions = const <Widget>[];
 
       case DesktopSection.queue:
         final activeCount = c.activeTransferCount;
@@ -905,7 +902,7 @@ class _DesktopShellState extends State<_DesktopShell>
           _ => s.t('图片记录', '圖片記錄', 'image records'),
         };
         final subCount = switch (_historyTab) {
-          0 => s.t('${c.messages.length} 条消息', '${c.messages.length} 條訊息', '${c.messages.length} messages'),
+          0 => s.t('${c.messages.length} 条文本', '${c.messages.length} 條文字', '${c.messages.length} texts'),
           1 => s.t('$docsCount 个文件', '$docsCount 個檔案', '$docsCount files'),
           _ => s.t('$imagesCount 张图片', '$imagesCount 張圖片', '$imagesCount images'),
         };
@@ -934,7 +931,7 @@ class _DesktopShellState extends State<_DesktopShell>
           width: 210,
           child: LiquidSegmentedControl(
             labels: <String>[
-              s.t('消息', '訊息', 'Text'),
+              s.t('文本', '文字', 'Text'),
               s.t('文件', '檔案', 'Files'),
               s.t('图片', '圖片', 'Images'),
             ],

@@ -352,21 +352,21 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                     ),
                     _GroupDivider(),
                     _SwitchRow(
-                      title: s.t('收到新消息自动跳转', '收到新訊息自動跳轉', 'Auto-Switch on New Message'),
+                      title: s.t('收到内容自动跳转', '收到內容自動跳轉', 'Auto-Switch on Incoming'),
                       subtitle: s.t(
-                        '收到文本、图片或文件时自动切换到「新消息」页面展示',
-                        '收到文字、圖片或檔案時自動切換到「新訊息」頁面顯示',
-                        'Automatically open the Inbox view when new content arrives',
+                        '收到文本、图片或文件时自动切换到「新接收」页面展示',
+                        '收到文字、圖片或檔案時自動切換到「新接收」頁面顯示',
+                        'Automatically open the Incoming view when new content arrives',
                       ),
                       value: c.autoSwitchOnIncoming,
                       onChanged: c.setAutoSwitchOnIncoming,
                     ),
                     _GroupDivider(),
                     _SwitchRow(
-                      title: s.t('后台收到消息时唤起窗口', '背景收到訊息時喚起視窗', 'Bring Window to Front on Incoming'),
+                      title: s.t('后台收到内容时唤起窗口', '背景收到內容時喚起視窗', 'Bring Window to Front on Incoming'),
                       subtitle: s.t(
-                        '最小化或隐藏到托盘时收到新消息自动弹出主窗口',
-                        '最小化或隱藏到系統列時收到新訊息自動彈出主視窗',
+                        '最小化或隐藏到托盘时收到新内容自动弹出主窗口',
+                        '最小化或隱藏到系統列時收到新內容自動彈出主視窗',
                         'Restore and focus window when minimized to tray',
                       ),
                       value: c.bringWindowToFrontOnIncoming,
