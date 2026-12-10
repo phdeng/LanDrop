@@ -7,7 +7,7 @@ class LanDropConstants {
   static const int ldxPort = 45673;
   static const String broadcastAddr = '255.255.255.255';
   static const String protocol = 'lan-drop/1';
-  static const String appVersion = '2.0.0';
+  static const String appVersion = '2.0.1';
 
   /// 「本机」虚拟设备 ID：选中它时内容直接落盘本地，不经过网络。
   static const String localPeerId = '__local__';

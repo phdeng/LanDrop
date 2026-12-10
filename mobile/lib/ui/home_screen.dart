@@ -132,10 +132,16 @@ class HomeScreen extends StatelessWidget {
         ? s.t('发送至', '傳送至', 'Sending to')
         : s.t('接收自', '接收自', 'Receiving from');
     final percent = (task.progress * 100).round();
+    final speedPart = task.bytesPerSecond > 0
+        ? ' · ${formatSpeed(task.bytesPerSecond)}'
+        : '';
+    final etaPart = task.etaSeconds != null
+        ? ' · ${s.t('剩余', '剩餘', 'ETA')} ${formatEta(task.etaSeconds)}'
+        : '';
     final statusText = switch (task.status) {
       TransferStatus.waiting => s.t('等待对方确认...', '等待對方確認...', 'Waiting for confirmation...'),
       TransferStatus.transferring =>
-        '$percent% · ${formatBytes(task.transferredBytes)} / ${formatBytes(task.totalSize)}',
+        '$percent% · ${formatBytes(task.transferredBytes)} / ${formatBytes(task.totalSize)}$speedPart$etaPart',
       TransferStatus.paused =>
         '${s.t('已暂停', '已暫停', 'Paused')} · $percent% · ${formatBytes(task.transferredBytes)} / ${formatBytes(task.totalSize)}',
       TransferStatus.completed =>
@@ -186,6 +192,9 @@ class HomeScreen extends StatelessWidget {
                       statusText,
                       style: TextStyle(
                         fontSize: 12,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
                         color: task.status == TransferStatus.failed
                             ? Theme.of(context).colorScheme.error
                             : AppTheme.mutedText(context),
@@ -372,7 +381,21 @@ class HomeScreen extends StatelessWidget {
                 size: 19,
                 color: AppTheme.mutedText(context),
               ),
-              onPressed: () => controller.removeManualPeer(peer.id),
+              onPressed: () async {
+                final s = context.s;
+                final ok = await showDestructiveConfirmDialog(
+                  context,
+                  title: s.t('移除手动设备？', '移除手動裝置？', 'Remove Manual Device?'),
+                  message: s.t(
+                    '确定要从设备列表中移除 ${peer.name}（${peer.host}）吗？',
+                    '確定要從裝置清單中移除 ${peer.name}（${peer.host}）嗎？',
+                    'Remove ${peer.name} (${peer.host}) from the device list?',
+                  ),
+                  cancelLabel: s.cancel,
+                  confirmLabel: s.delete,
+                );
+                if (ok) controller.removeManualPeer(peer.id);
+              },
             ),
           ],
         ],
@@ -426,6 +449,24 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
+                  Expanded(
+                    child: _SendActionTile(
+                      icon: Icons.photo_camera_rounded,
+                      label: ctx.s.t('拍照发送', '拍照傳送', 'Camera'),
+                      bgColor: isDark
+                          ? const Color(0xFF3B2415)
+                          : const Color(0xFFFEF3C7),
+                      iconColor: isDark
+                          ? const Color(0xFFFBBF24)
+                          : const Color(0xFFD97706),
+                      onTap: () => Navigator.of(ctx).pop('camera'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: <Widget>[
                   Expanded(
                     child: _SendActionTile(
                       icon: Icons.folder_rounded,
@@ -486,10 +527,25 @@ class HomeScreen extends StatelessWidget {
     if (!context.mounted || action == null) return;
     if (action == 'media') {
       await _pickAndSendMedia(context, peer);
+    } else if (action == 'camera') {
+      await _captureAndSendPhoto(context, peer);
     } else if (action == 'files') {
       await _pickAndSendFiles(context, peer);
     } else if (action == 'text') {
       await _showSendTextDialog(context, peer);
+    }
+  }
+
+  Future<void> _captureAndSendPhoto(
+    BuildContext context,
+    PeerDevice peer,
+  ) async {
+    final picker = ImagePicker();
+    final photo = await picker.pickImage(source: ImageSource.camera);
+    if (photo == null) return;
+    final err = await controller.sendFiles(peer, <String>[photo.path]);
+    if (err != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
     }
   }
 
@@ -527,6 +583,7 @@ class HomeScreen extends StatelessWidget {
         confirmLabel: s.t('发送', '傳送', 'Send'),
         hintText: s.t('输入或粘贴要发送的内容...', '輸入或貼上要傳送的內容...', 'Type or paste text to send...'),
         maxLines: 5,
+        showPasteButton: true,
       ),
     );
     if (text == null || text.trim().isEmpty) return;

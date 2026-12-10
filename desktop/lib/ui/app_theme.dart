@@ -323,7 +323,8 @@ class LiquidGlass extends StatelessWidget {
   }
 }
 
-/// macOS Sequoia 原生风格分段控制器（高 28px，纯白滑块 + 极轻阴影）。
+/// 跨平台（macOS / Windows / Linux / Ubuntu）原生分段控制器。
+/// 默认保持浅色白滑块/深色深灰滑块；当 `accentActive: true`（设置页）时，浅色与深色主题统一使用正常蓝色选中态。
 class LiquidSegmentedControl extends StatelessWidget {
   const LiquidSegmentedControl({
     super.key,
@@ -333,6 +334,7 @@ class LiquidSegmentedControl extends StatelessWidget {
     this.height = 26,
     this.fontSize = 12.5,
     this.padding = 2,
+    this.accentActive = false,
   });
 
   final List<String> labels;
@@ -341,6 +343,7 @@ class LiquidSegmentedControl extends StatelessWidget {
   final double height;
   final double fontSize;
   final double padding;
+  final bool accentActive;
 
   @override
   Widget build(BuildContext context) {
@@ -348,6 +351,9 @@ class LiquidSegmentedControl extends StatelessWidget {
     final count = labels.length;
     final safeIdx = selectedIndex.clamp(0, count - 1);
     final alignX = count <= 1 ? 0.0 : -1.0 + (2.0 * safeIdx / (count - 1));
+    final activeColor = accentActive
+        ? AppTheme.accent(context)
+        : (isDark ? const Color(0xFF3A3A3C) : Colors.white);
 
     return Container(
       padding: EdgeInsets.all(padding),
@@ -367,25 +373,23 @@ class LiquidSegmentedControl extends StatelessWidget {
                 if (selectedIndex >= 0 && selectedIndex < count)
                   AnimatedAlign(
                     alignment: Alignment(alignX, 0),
-                    duration: const Duration(milliseconds: 180),
+                    duration: const Duration(milliseconds: 160),
                     curve: Curves.easeOutCubic,
                     child: Container(
                       width: itemWidth,
                       height: height,
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF3A3A3C)
-                            : Colors.white,
+                        color: activeColor,
                         borderRadius: BorderRadius.circular(6),
-                        boxShadow: isDark
-                            ? null
-                            : <BoxShadow>[
+                        boxShadow: (!accentActive && !isDark)
+                            ? <BoxShadow>[
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: 0.10),
                                   blurRadius: 2,
                                   offset: const Offset(0, 1),
                                 ),
-                              ],
+                              ]
+                            : null,
                       ),
                     ),
                   ),
@@ -393,21 +397,26 @@ class LiquidSegmentedControl extends StatelessWidget {
                   children: List<Widget>.generate(count, (i) {
                     final active = selectedIndex == i;
                     return Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => onChanged(i),
-                        child: Center(
-                          child: Text(
-                            labels[i],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: fontSize,
-                              fontWeight:
-                                  active ? FontWeight.w600 : FontWeight.w400,
-                              color: active
-                                  ? AppTheme.primaryText(ctx)
-                                  : AppTheme.mutedText(ctx),
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onChanged(i),
+                          child: Center(
+                            child: Text(
+                              labels[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: fontSize,
+                                fontWeight:
+                                    active ? FontWeight.w600 : FontWeight.w400,
+                                color: active
+                                    ? (accentActive
+                                        ? Colors.white
+                                        : AppTheme.primaryText(ctx))
+                                    : AppTheme.mutedText(ctx),
+                              ),
                             ),
                           ),
                         ),
@@ -435,6 +444,7 @@ class CircleActionButton extends StatefulWidget {
     this.selected = false,
     this.size = 28,
     this.iconSize = 16,
+    this.iconColor,
   });
 
   final IconData icon;
@@ -444,6 +454,7 @@ class CircleActionButton extends StatefulWidget {
   final bool selected;
   final double size;
   final double iconSize;
+  final Color? iconColor;
 
   @override
   State<CircleActionButton> createState() => _CircleActionButtonState();
@@ -464,13 +475,15 @@ class _CircleActionButtonState extends State<CircleActionButton> {
             : Colors.transparent);
     final fgColor = !enabled
         ? AppTheme.tertiaryText(context)
-        : (widget.selected
-            ? activeColor
-            : (_hovering
-                ? AppTheme.primaryText(context)
-                : (isDark
-                    ? const Color(0xFFAEAEB2)
-                    : const Color(0xFF515154))));
+        : (widget.iconColor != null
+            ? widget.iconColor!
+            : (widget.selected
+                ? activeColor
+                : (_hovering
+                    ? AppTheme.primaryText(context)
+                    : (isDark
+                        ? const Color(0xFFAEAEB2)
+                        : const Color(0xFF515154)))));
 
     return Tooltip(
       message: widget.tooltip,
@@ -555,4 +568,49 @@ class SurfaceCard extends StatelessWidget {
     }
     return wrapped;
   }
+}
+
+/// 统一的破坏性操作二次确认弹窗（用于所有删除、清空与移除按钮，防误触）。
+Future<bool> showDestructiveConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String cancelLabel,
+  required String confirmLabel,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) {
+      final errColor = Theme.of(ctx).colorScheme.error;
+      return AlertDialog(
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+        ),
+        content: Text(
+          message,
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.5,
+            color: AppTheme.mutedText(ctx),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(cancelLabel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: errColor,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      );
+    },
+  );
+  return confirmed == true;
 }

@@ -283,3 +283,29 @@ class LocalIdentity {
   final String platform;
   final String appVersion;
 }
+
+/// 新消息（Inbox）统一内容类型。
+enum IncomingItemType { text, image, file }
+
+/// 新消息（Inbox）聚合时间线条目（零破坏现有 JSON 存储，直接投影入站消息与文件/图片）。
+class IncomingFeedItem {
+  const IncomingFeedItem({
+    required this.id,
+    required this.type,
+    required this.peerName,
+    required this.timestampMs,
+    this.text = '',
+    this.fileName = '',
+    this.filePath = '',
+    this.size = 0,
+  });
+
+  final String id;
+  final IncomingItemType type;
+  final String peerName;
+  final int timestampMs;
+  final String text;
+  final String fileName;
+  final String filePath;
+  final int size;
+}

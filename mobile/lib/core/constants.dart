@@ -18,7 +18,7 @@ class LanDropConstants {
   static const String protocol = 'lan-drop/1';
 
   /// 当前客户端版本号。
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '2.0.1';
 
   /// 本机通告的能力列表，与桌面端保持对齐。
   static const List<String> capabilities = <String>[

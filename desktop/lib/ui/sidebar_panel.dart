@@ -11,7 +11,7 @@ import 'app_theme.dart';
 import 'text_input_dialog.dart';
 
 /// 桌面端左侧栏全局互斥一级页面。
-enum DesktopSection { send, queue, history, settings }
+enum DesktopSection { send, inbox, queue, history, settings }
 
 /// Apple macOS Sequoia 通顶双栏左侧边栏（240px，通顶通底，无外框卡片）：
 /// 上半段：本机锚点 + 附近设备（点击即直接进入向该设备发送页）；
@@ -211,7 +211,20 @@ class _SidebarPanelState extends State<SidebarPanel> {
                         selected: selected,
                         onTap: () => widget.onSelectPeer(peer.id),
                         onRemove: peer.manual
-                            ? () => controller.removeManualPeer(peer.id)
+                            ? () async {
+                                final ok = await showDestructiveConfirmDialog(
+                                  ctx,
+                                  title: s.t('移除手动设备？', '移除手動裝置？', 'Remove Manual Device?'),
+                                  message: s.t(
+                                    '确定要从设备列表中移除 ${peer.name}（${peer.host}）吗？',
+                                    '確定要從裝置清單中移除 ${peer.name}（${peer.host}）嗎？',
+                                    'Remove ${peer.name} (${peer.host}) from the device list?',
+                                  ),
+                                  cancelLabel: s.cancel,
+                                  confirmLabel: s.delete,
+                                );
+                                if (ok) controller.removeManualPeer(peer.id);
+                              }
                             : null,
                       );
                     },
@@ -232,6 +245,13 @@ class _SidebarPanelState extends State<SidebarPanel> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
+                _SidebarNavRow(
+                  icon: Icons.inbox_rounded,
+                  label: s.t('新消息', '新訊息', 'Inbox'),
+                  selected: widget.activeSection == DesktopSection.inbox,
+                  badgeCount: controller.unreadInboxCount,
+                  onTap: () => widget.onSelectSection(DesktopSection.inbox),
+                ),
                 _SidebarNavRow(
                   icon: Icons.swap_vert_rounded,
                   label: s.t('传输队列', '傳輸佇列', 'Transfers'),

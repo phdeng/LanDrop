@@ -30,6 +30,32 @@ class PendingOfferRequest {
   }
 }
 
+class _SpeedTracker {
+  DateTime lastTime = DateTime.now();
+  int lastBytes = 0;
+  double smoothedBps = 0;
+
+  ({double bps, int? eta}) sample(int currentBytes, int totalSize) {
+    final now = DateTime.now();
+    final elapsedMs = now.difference(lastTime).inMilliseconds;
+    if (elapsedMs >= 150) {
+      final delta = currentBytes - lastBytes;
+      if (delta >= 0) {
+        final instant = delta * 1000.0 / elapsedMs;
+        smoothedBps =
+            smoothedBps == 0 ? instant : (smoothedBps * 0.65 + instant * 0.35);
+      }
+      lastTime = now;
+      lastBytes = currentBytes;
+    }
+    final remaining = totalSize - currentBytes;
+    final eta = (smoothedBps > 1 && remaining > 0)
+        ? (remaining / smoothedBps).ceil()
+        : null;
+    return (bps: smoothedBps, eta: eta);
+  }
+}
+
 /// LanDrop 移动端核心控制器：串联发现、HTTP、LDX/1 协议与 UI 状态。
 class LanDropController extends ChangeNotifier {
   static const _uuid = Uuid();
@@ -43,8 +69,14 @@ class LanDropController extends ChangeNotifier {
   bool _initialized = false;
   bool _scanning = false;
   bool _autoAccept = false;
+  bool _autoSwitchOnIncoming = true;
+  int _inboxLastReadAtMs = 0;
   ThemeMode _themeMode = ThemeMode.system;
   AppLanguage _language = AppLanguage.system;
+  final ValueNotifier<ThemeMode> themeModeNotifier =
+      ValueNotifier<ThemeMode>(ThemeMode.system);
+  final ValueNotifier<Locale?> localeNotifier = ValueNotifier<Locale?>(null);
+
   Map<String, bool> _historyGridModes = <String, bool>{
     'files': false,
     'images': true,
@@ -55,8 +87,18 @@ class LanDropController extends ChangeNotifier {
   List<PeerDevice> _peers = const <PeerDevice>[];
   List<TextMessageRecord> _messages = <TextMessageRecord>[];
   List<FileHistoryRecord> _fileHistory = <FileHistoryRecord>[];
+  List<FileHistoryRecord>? _cachedHistoryRef;
+  List<FileHistoryRecord> _cachedDocHistory = const <FileHistoryRecord>[];
+  List<FileHistoryRecord> _cachedImageHistory = const <FileHistoryRecord>[];
+  List<TextMessageRecord>? _cachedInboxMsgRef;
+  List<FileHistoryRecord>? _cachedInboxFileRef;
+  List<IncomingFeedItem> _cachedIncomingFeed = const <IncomingFeedItem>[];
+  Timer? _incomingNotifyDebounce;
+  IncomingFeedItem? _pendingIncomingItem;
+  int _unreadHistoryCount = 0;
 
   final Map<String, ActiveTransfer> _transfers = <String, ActiveTransfer>{};
+  final Map<String, _SpeedTracker> _speedTrackers = <String, _SpeedTracker>{};
   final Map<String, LdxTransferClient> _ldxSenders =
       <String, LdxTransferClient>{};
   final Map<String, bool> _httpCancelFlags = <String, bool>{};
@@ -68,6 +110,8 @@ class LanDropController extends ChangeNotifier {
   bool get initialized => _initialized;
   bool get isScanning => _scanning;
   bool get autoAccept => _autoAccept;
+  bool get autoSwitchOnIncoming => _autoSwitchOnIncoming;
+  int get inboxLastReadAtMs => _inboxLastReadAtMs;
   ThemeMode get themeMode => _themeMode;
   AppLanguage get language => _language;
   Locale? get locale => _language.locale;
@@ -81,6 +125,108 @@ class LanDropController extends ChangeNotifier {
   List<PeerDevice> get peers => _peers;
   List<TextMessageRecord> get messages => _messages;
   List<FileHistoryRecord> get fileHistory => _fileHistory;
+
+  void _ensureHistoryPartitioned() {
+    if (identical(_cachedHistoryRef, _fileHistory)) return;
+    _cachedHistoryRef = _fileHistory;
+    final docs = <FileHistoryRecord>[];
+    final imgs = <FileHistoryRecord>[];
+    for (final item in _fileHistory) {
+      if (item.isImage) {
+        imgs.add(item);
+      } else {
+        docs.add(item);
+      }
+    }
+    _cachedDocHistory = List<FileHistoryRecord>.unmodifiable(docs);
+    _cachedImageHistory = List<FileHistoryRecord>.unmodifiable(imgs);
+  }
+
+  List<FileHistoryRecord> get docHistory {
+    _ensureHistoryPartitioned();
+    return _cachedDocHistory;
+  }
+
+  List<FileHistoryRecord> get imageHistory {
+    _ensureHistoryPartitioned();
+    return _cachedImageHistory;
+  }
+
+  int get unreadHistoryCount => _unreadHistoryCount;
+
+  /// 聚合入站新消息流（文本 + 图片 + 文件按时间倒序，缓存最近 120 条）。
+  List<IncomingFeedItem> get incomingFeed {
+    if (identical(_cachedInboxMsgRef, _messages) &&
+        identical(_cachedInboxFileRef, _fileHistory)) {
+      return _cachedIncomingFeed;
+    }
+    _cachedInboxMsgRef = _messages;
+    _cachedInboxFileRef = _fileHistory;
+    final items = <IncomingFeedItem>[];
+    for (final m in _messages) {
+      if (m.direction == 'received') {
+        items.add(IncomingFeedItem(
+          id: m.id,
+          type: IncomingItemType.text,
+          peerName: m.peerName,
+          timestampMs: m.timestampMs,
+          text: m.text,
+        ));
+      }
+    }
+    for (final f in _fileHistory) {
+      if (f.direction == 'received') {
+        items.add(IncomingFeedItem(
+          id: f.id,
+          type: f.isImage ? IncomingItemType.image : IncomingItemType.file,
+          peerName: f.peerName,
+          timestampMs: f.timestampMs,
+          fileName: f.fileName,
+          filePath: f.filePath,
+          size: f.size,
+        ));
+      }
+    }
+    items.sort((a, b) => b.timestampMs.compareTo(a.timestampMs));
+    _cachedIncomingFeed = List<IncomingFeedItem>.unmodifiable(
+      items.length > 120 ? items.sublist(0, 120) : items,
+    );
+    return _cachedIncomingFeed;
+  }
+
+  int get unreadInboxCount {
+    var count = 0;
+    for (final item in incomingFeed) {
+      if (item.timestampMs > _inboxLastReadAtMs) {
+        count++;
+      } else {
+        break;
+      }
+    }
+    return count;
+  }
+
+  bool isIncomingUnread(IncomingFeedItem item) =>
+      item.timestampMs > _inboxLastReadAtMs;
+
+  void clearUnreadHistory() {
+    if (_unreadHistoryCount == 0) return;
+    _unreadHistoryCount = 0;
+    notifyListeners();
+  }
+
+  Future<void> markAllInboxRead() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final latestTs =
+        incomingFeed.isNotEmpty ? incomingFeed.first.timestampMs : now;
+    final nextTs = latestTs > now ? latestTs : now;
+    if (_inboxLastReadAtMs >= nextTs && unreadInboxCount == 0) return;
+    _inboxLastReadAtMs = nextTs;
+    _unreadHistoryCount = 0;
+    await _storage.setInboxLastReadAtMs(nextTs);
+    notifyListeners();
+  }
+
   List<ActiveTransfer> get activeTransfers => _transfers.values.toList();
   PendingOfferRequest? get currentPendingOffer =>
       _pendingOffers.isNotEmpty ? _pendingOffers.first : null;
@@ -91,16 +237,30 @@ class LanDropController extends ChangeNotifier {
   /// 通用状态轻提示（如自动接收文件时提醒用户）。
   void Function(String message)? onInfoToast;
 
+  /// 收到任意新入站内容（文本/图片/文件）后的防抖回调，用于自动切至新消息页。
+  void Function(IncomingFeedItem latest)? onIncomingContentArrived;
+
   Future<void> init() async {
     if (_initialized) return;
     await _storage.init();
     _autoAccept = _storage.getAutoAccept();
+    _autoSwitchOnIncoming = _storage.getAutoSwitchOnIncoming();
+    _inboxLastReadAtMs = _storage.getInboxLastReadAtMs();
     _themeMode = _parseThemeMode(_storage.getThemeMode());
     _language = AppLanguage.fromStorage(_storage.getLanguage());
+    themeModeNotifier.value = _themeMode;
+    localeNotifier.value = _language.locale;
     _historyGridModes = _storage.getHistoryGridModes();
     _saveDir = await _storage.getSaveDir();
     _messages = _storage.loadMessages();
     _fileHistory = _storage.loadFileHistory();
+    if (_inboxLastReadAtMs == 0) {
+      final latestTs = incomingFeed.isNotEmpty
+          ? incomingFeed.first.timestampMs
+          : DateTime.now().millisecondsSinceEpoch;
+      _inboxLastReadAtMs = latestTs;
+      await _storage.setInboxLastReadAtMs(latestTs);
+    }
     _localIps = await listLocalLanIpv4s();
 
     _ldxServer = LdxServer(
@@ -179,6 +339,9 @@ class LanDropController extends ChangeNotifier {
   @override
   void dispose() {
     _scanTimer?.cancel();
+    _incomingNotifyDebounce?.cancel();
+    themeModeNotifier.dispose();
+    localeNotifier.dispose();
     unawaited(_discovery.stop());
     unawaited(_httpServer.stop());
     unawaited(_ldxServer.stop());
@@ -198,9 +361,29 @@ class LanDropController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setAutoSwitchOnIncoming(bool value) async {
+    if (_autoSwitchOnIncoming == value) return;
+    _autoSwitchOnIncoming = value;
+    await _storage.setAutoSwitchOnIncoming(value);
+    notifyListeners();
+  }
+
+  void _scheduleIncomingArrival(IncomingFeedItem item) {
+    _pendingIncomingItem = item;
+    _incomingNotifyDebounce?.cancel();
+    _incomingNotifyDebounce = Timer(const Duration(milliseconds: 280), () {
+      final latest = _pendingIncomingItem;
+      _pendingIncomingItem = null;
+      if (latest != null) {
+        onIncomingContentArrived?.call(latest);
+      }
+    });
+  }
+
   Future<void> setThemeMode(ThemeMode mode) async {
     if (_themeMode == mode) return;
     _themeMode = mode;
+    themeModeNotifier.value = mode;
     final raw = switch (mode) {
       ThemeMode.light => 'light',
       ThemeMode.dark => 'dark',
@@ -213,6 +396,7 @@ class LanDropController extends ChangeNotifier {
   Future<void> setLanguage(AppLanguage lang) async {
     if (_language == lang) return;
     _language = lang;
+    localeNotifier.value = lang.locale;
     await _storage.setLanguage(lang.storageKey);
     notifyListeners();
   }
@@ -457,13 +641,22 @@ class LanDropController extends ChangeNotifier {
           onProgress: (index, name, fileSent, fileSize, totalSent, total) {
             _updateTransfer(
               transferId,
-              (t) => t.copyWith(
-                transferredBytes: totalSent,
-                currentFileName: name,
-                status: t.status == TransferStatus.paused
-                    ? TransferStatus.paused
-                    : TransferStatus.transferring,
-              ),
+              (t) {
+                final tracker = _speedTrackers.putIfAbsent(
+                  transferId,
+                  () => _SpeedTracker(),
+                );
+                final sampled = tracker.sample(totalSent, totalSize);
+                return t.copyWith(
+                  transferredBytes: totalSent,
+                  currentFileName: name,
+                  bytesPerSecond: sampled.bps,
+                  etaSeconds: sampled.eta,
+                  status: t.status == TransferStatus.paused
+                      ? TransferStatus.paused
+                      : TransferStatus.transferring,
+                );
+              },
             );
           },
           onStateChanged: (status) {
@@ -514,11 +707,20 @@ class LanDropController extends ChangeNotifier {
           onProgress: (index, name, fileSent, fileSize, totalSent, total) {
             _updateTransfer(
               transferId,
-              (t) => t.copyWith(
-                transferredBytes: totalSent,
-                currentFileName: name,
-                status: TransferStatus.transferring,
-              ),
+              (t) {
+                final tracker = _speedTrackers.putIfAbsent(
+                  transferId,
+                  () => _SpeedTracker(),
+                );
+                final sampled = tracker.sample(totalSent, total);
+                return t.copyWith(
+                  transferredBytes: totalSent,
+                  currentFileName: name,
+                  bytesPerSecond: sampled.bps,
+                  etaSeconds: sampled.eta,
+                  status: TransferStatus.transferring,
+                );
+              },
             );
           },
         );
@@ -703,8 +905,18 @@ class LanDropController extends ChangeNotifier {
     );
     unawaited(_storage.addMessage(record).then((updated) {
       _messages = updated;
+      _unreadHistoryCount++;
       notifyListeners();
-      onNewTextToast?.call(record);
+      _scheduleIncomingArrival(IncomingFeedItem(
+        id: record.id,
+        type: IncomingItemType.text,
+        peerName: record.peerName,
+        timestampMs: record.timestampMs,
+        text: record.text,
+      ));
+      if (!_autoSwitchOnIncoming) {
+        onNewTextToast?.call(record);
+      }
     }));
   }
 
@@ -719,11 +931,20 @@ class LanDropController extends ChangeNotifier {
   ) {
     _updateTransfer(
       transferId,
-      (t) => t.copyWith(
-        transferredBytes: totalReceived,
-        currentFileName: fileName,
-        status: TransferStatus.transferring,
-      ),
+      (t) {
+        final tracker = _speedTrackers.putIfAbsent(
+          transferId,
+          () => _SpeedTracker(),
+        );
+        final sampled = tracker.sample(totalReceived, totalSize);
+        return t.copyWith(
+          transferredBytes: totalReceived,
+          currentFileName: fileName,
+          bytesPerSecond: sampled.bps,
+          etaSeconds: sampled.eta,
+          status: TransferStatus.transferring,
+        );
+      },
     );
   }
 
@@ -736,27 +957,39 @@ class LanDropController extends ChangeNotifier {
   ) {
     final peerName = _incomingPeerNames[transferId] ??
         strings.t('局域网设备', '區域網路裝置', 'LAN Device');
-    unawaited(_storage
-        .addFileHistory(FileHistoryRecord(
-          id: _uuid.v4(),
-          direction: 'received',
-          peerName: peerName,
-          fileName: fileName,
-          filePath: savedPath,
-          size: size,
-          timestampMs: DateTime.now().millisecondsSinceEpoch,
-        ))
-        .then((updated) {
+    final record = FileHistoryRecord(
+      id: _uuid.v4(),
+      direction: 'received',
+      peerName: peerName,
+      fileName: fileName,
+      filePath: savedPath,
+      size: size,
+      timestampMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    unawaited(_storage.addFileHistory(record).then((updated) {
       _fileHistory = updated;
+      _unreadHistoryCount++;
       notifyListeners();
+      _scheduleIncomingArrival(IncomingFeedItem(
+        id: record.id,
+        type: record.isImage ? IncomingItemType.image : IncomingItemType.file,
+        peerName: record.peerName,
+        timestampMs: record.timestampMs,
+        fileName: record.fileName,
+        filePath: record.filePath,
+        size: record.size,
+      ));
     }));
   }
 
   void _handleIncomingTransferDone(String transferId, String saveDir) {
+    _speedTrackers.remove(transferId);
     _updateTransfer(
       transferId,
       (t) => t.copyWith(
         transferredBytes: t.totalSize,
+        bytesPerSecond: 0,
+        clearEta: true,
         status: TransferStatus.completed,
       ),
     );
@@ -781,6 +1014,7 @@ class LanDropController extends ChangeNotifier {
           (cur.status == TransferStatus.completed ||
               cur.status == TransferStatus.canceled)) {
         _transfers.remove(transferId);
+        _speedTrackers.remove(transferId);
         notifyListeners();
       }
     });

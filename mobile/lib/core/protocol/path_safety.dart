@@ -77,3 +77,25 @@ String formatBytes(int bytes) {
   }
   return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
 }
+
+/// 格式化传输速率（B/s · KB/s · MB/s）。
+String formatSpeed(double bytesPerSecond) {
+  if (bytesPerSecond <= 0) return '—';
+  if (bytesPerSecond < 1024) return '${bytesPerSecond.round()} B/s';
+  if (bytesPerSecond < 1024 * 1024) {
+    return '${(bytesPerSecond / 1024).toStringAsFixed(1)} KB/s';
+  }
+  return '${(bytesPerSecond / (1024 * 1024)).toStringAsFixed(1)} MB/s';
+}
+
+/// 格式化预计剩余时间。
+String formatEta(int? seconds) {
+  if (seconds == null || seconds < 0) return '—';
+  if (seconds < 60) return '${seconds}s';
+  final mins = seconds ~/ 60;
+  final secs = seconds % 60;
+  if (mins < 60) return '${mins}m ${secs}s';
+  final hours = mins ~/ 60;
+  final remMins = mins % 60;
+  return '${hours}h ${remMins}m';
+}

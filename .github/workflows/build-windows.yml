@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Target GitHub Release tag to update (e.g. v2.0.0)'
+        description: 'Target GitHub Release tag to update (e.g. v2.0.1)'
         required: true
-        default: 'v2.0.0'
+        default: 'v2.0.1'
   push:
     branches:
       - main
@@ -52,7 +52,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.release_tag || 'v2.0.0' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v2.0.1' }}
         run: |
           $assets = gh release view $env:RELEASE_TAG --json assets --jq '.assets[].name' 2>$null
           if ($assets) {
@@ -66,5 +66,5 @@ jobs:
       - name: Upload Windows Installer to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag || 'v2.0.0' }}
+          tag_name: ${{ inputs.release_tag || 'v2.0.1' }}
           files: dist/LanDrop-*-Windows-x64-Setup.exe

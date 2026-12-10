@@ -72,8 +72,8 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
     final c = widget.controller;
     return switch (_tabKey) {
       'texts' => c.messages.map((e) => e.id).toList(),
-      'files' => c.fileHistory.where((f) => !f.isImage).map((e) => e.id).toList(),
-      _ => c.fileHistory.where((f) => f.isImage).map((e) => e.id).toList(),
+      'files' => c.docHistory.map((e) => e.id).toList(),
+      _ => c.imageHistory.map((e) => e.id).toList(),
     };
   }
 
@@ -87,23 +87,19 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
     });
   }
 
+  static const EdgeInsets _contentPadding =
+      EdgeInsets.fromLTRB(24, 6, 24, 18);
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    final messages = controller.messages;
-    final allFiles = controller.fileHistory;
-    final docs = allFiles.where((f) => !f.isImage).toList();
-    final images = allFiles.where((f) => f.isImage).toList();
     final isGrid = controller.isHistoryGridMode(_tabKey);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
-      child: switch (widget.tabIndex) {
-        0 => _buildMessagesView(context, messages, isGrid),
-        1 => _buildFilesView(context, docs, isGrid),
-        _ => _buildImagesView(context, images, isGrid),
-      },
-    );
+    return switch (widget.tabIndex) {
+      0 => _buildMessagesView(context, controller.messages, isGrid),
+      1 => _buildFilesView(context, controller.docHistory, isGrid),
+      _ => _buildImagesView(context, controller.imageHistory, isGrid),
+    };
   }
 
   Widget _buildMessagesView(
@@ -117,20 +113,30 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
       );
     }
     if (isGrid) {
-      return GridView.builder(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 1.25,
+      return SelectionArea(
+        child: GridView.builder(
+          padding: _contentPadding,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 1.25,
+          ),
+          itemCount: items.length,
+          itemBuilder: (ctx, i) => RepaintBoundary(
+            child: _buildMessageCard(ctx, items[i], compact: true),
+          ),
         ),
-        itemCount: items.length,
-        itemBuilder: (ctx, i) => _buildMessageCard(ctx, items[i], compact: true),
       );
     }
-    return ListView.builder(
-      itemCount: items.length,
-      itemBuilder: (ctx, i) => _buildMessageCard(ctx, items[i], compact: false),
+    return SelectionArea(
+      child: ListView.builder(
+        padding: _contentPadding,
+        itemCount: items.length,
+        itemBuilder: (ctx, i) => RepaintBoundary(
+          child: _buildMessageCard(ctx, items[i], compact: false),
+        ),
+      ),
     );
   }
 
@@ -220,7 +226,7 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
               ),
             )
           else
-            SelectableText(
+            Text(
               msg.text,
               style: const TextStyle(fontSize: 14, height: 1.5),
             ),
@@ -241,6 +247,7 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
     }
     if (isGrid) {
       return GridView.builder(
+        padding: _contentPadding,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 3,
           crossAxisSpacing: 12,
@@ -252,6 +259,7 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
       );
     }
     return ListView.builder(
+      padding: _contentPadding,
       itemCount: items.length,
       itemBuilder: (ctx, i) => _buildFileCard(ctx, items[i], compact: false),
     );
@@ -334,6 +342,13 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
             ),
           ),
           if (!_selectionMode) ...<Widget>[
+            if (item.isImage)
+              IconButton(
+                tooltip: s.t('复制图片到剪贴板', '複製圖片到剪貼簿', 'Copy Image'),
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.copy_rounded, size: 17),
+                onPressed: () => _copyImageToClipboard(context, item),
+              ),
             IconButton(
               tooltip: s.t('打开文件', '開啟檔案', 'Open File'),
               visualDensity: VisualDensity.compact,
@@ -370,12 +385,15 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
     }
     if (!isGrid) {
       return ListView.builder(
+        padding: _contentPadding,
         itemCount: items.length,
         itemBuilder: (ctx, i) => _buildFileCard(ctx, items[i], compact: false),
       );
     }
 
     return GridView.builder(
+      padding: _contentPadding,
+      cacheExtent: 600,
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 4,
         crossAxisSpacing: 12,
@@ -385,19 +403,21 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
       itemBuilder: (ctx, i) {
         final item = items[i];
         final file = item.filePath.isNotEmpty ? File(item.filePath) : null;
-        final exists = file != null && file.existsSync();
         final selected = _selectedIds.contains(item.id);
-        return _PhotosImageTile(
-          item: item,
-          file: file,
-          exists: exists,
-          selectionMode: _selectionMode,
-          selected: selected,
-          onTap: _selectionMode
-              ? () => _toggleSelected(item.id)
-              : () => _showImagePreviewDialog(ctx, item, exists),
-          onForward: () => _forwardFile(ctx, item),
-          onDelete: () => _deleteIds(ctx, <String>{item.id}),
+        return RepaintBoundary(
+          child: _PhotosImageTile(
+            key: ValueKey<String>(item.id),
+            item: item,
+            file: file,
+            selectionMode: _selectionMode,
+            selected: selected,
+            onTap: _selectionMode
+                ? () => _toggleSelected(item.id)
+                : () => _showImagePreviewDialog(ctx, item),
+            onCopy: () => _copyImageToClipboard(ctx, item),
+            onForward: () => _forwardFile(ctx, item),
+            onDelete: () => _deleteIds(ctx, <String>{item.id}),
+          ),
         );
       },
     );
@@ -406,9 +426,9 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
   Future<void> _showImagePreviewDialog(
     BuildContext context,
     FileHistoryRecord item,
-    bool exists,
   ) async {
-    if (!exists) return;
+    if (item.filePath.isEmpty || !await File(item.filePath).exists()) return;
+    if (!context.mounted) return;
     await showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
@@ -493,6 +513,30 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
   }
 
   Future<void> _deleteIds(BuildContext context, Set<String> ids) async {
+    if (ids.isEmpty) return;
+    final s = context.s;
+    final count = ids.length;
+    final ok = await showDestructiveConfirmDialog(
+      context,
+      title: count == 1
+          ? s.t('确认删除这条记录？', '確認刪除這筆記錄？', 'Delete this record?')
+          : s.t('确认删除选中的 $count 条记录？', '確認刪除選取的 $count 筆記錄？', 'Delete $count selected records?'),
+      message: _tabKey == 'texts'
+          ? s.t(
+              '删除后将无法恢复，确认继续吗？',
+              '刪除後將無法復原，確認繼續嗎？',
+              'This action cannot be undone. Continue?',
+            )
+          : s.t(
+              '仅从历史记录中移除，不会删除硬盘上的本地原文件。确认删除吗？',
+              '僅從歷史記錄中移除，不會刪除硬碟上的本機原檔。確認刪除嗎？',
+              'Removes only from history; original local files will be kept. Continue?',
+            ),
+      cancelLabel: s.cancel,
+      confirmLabel: s.delete,
+    );
+    if (!ok) return;
+
     if (_tabKey == 'texts') {
       await widget.controller.deleteMessages(ids);
     } else {
@@ -563,6 +607,24 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
     );
   }
 
+  Future<void> _copyImageToClipboard(
+    BuildContext context,
+    FileHistoryRecord item,
+  ) async {
+    final ok = await DesktopIntegration.copyImageFileToClipboard(item.filePath);
+    if (!context.mounted) return;
+    final s = context.s;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? s.t('已复制图片到剪贴板', '已複製圖片到剪貼簿', 'Image copied to clipboard')
+              : s.t('复制失败（本地原文件不存在）', '複製失敗（本機原檔不存在）', 'Copy failed (file not found)'),
+        ),
+      ),
+    );
+  }
+
   Future<void> _forwardText(BuildContext context, String text) async {
     final s = context.s;
     final peer = await _pickForwardPeer(
@@ -584,22 +646,23 @@ class HistoryWorkspaceState extends State<HistoryWorkspace> {
 
 class _PhotosImageTile extends StatefulWidget {
   const _PhotosImageTile({
+    super.key,
     required this.item,
     required this.file,
-    required this.exists,
     required this.selectionMode,
     required this.selected,
     required this.onTap,
+    required this.onCopy,
     required this.onForward,
     required this.onDelete,
   });
 
   final FileHistoryRecord item;
   final File? file;
-  final bool exists;
   final bool selectionMode;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback onCopy;
   final VoidCallback onForward;
   final VoidCallback onDelete;
 
@@ -634,8 +697,21 @@ class _PhotosImageTileState extends State<_PhotosImageTile> {
             child: Stack(
               fit: StackFit.expand,
               children: <Widget>[
-                if (widget.exists && widget.file != null)
-                  Image.file(widget.file!, fit: BoxFit.cover, cacheWidth: 420)
+                if (widget.file != null)
+                  Image.file(
+                    widget.file!,
+                    fit: BoxFit.cover,
+                    cacheWidth: 320,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, __, ___) => Center(
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        size: 28,
+                        color: AppTheme.tertiaryText(context),
+                      ),
+                    ),
+                  )
                 else
                   Center(
                     child: Icon(
@@ -663,6 +739,16 @@ class _PhotosImageTileState extends State<_PhotosImageTile> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
+                        _MiniOverlayBtn(
+                          icon: Icons.copy_rounded,
+                          tooltip: context.s.t(
+                            '复制图片',
+                            '複製圖片',
+                            'Copy Image',
+                          ),
+                          onTap: widget.onCopy,
+                        ),
+                        const SizedBox(width: 5),
                         _MiniOverlayBtn(
                           icon: Icons.forward_to_inbox_rounded,
                           tooltip: context.s.forward,

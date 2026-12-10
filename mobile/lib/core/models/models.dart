@@ -154,6 +154,8 @@ class ActiveTransfer {
     required this.currentFileName,
     required this.status,
     required this.viaLdx,
+    this.bytesPerSecond = 0,
+    this.etaSeconds,
     this.errorMessage,
   });
 
@@ -166,6 +168,8 @@ class ActiveTransfer {
   final String currentFileName;
   final TransferStatus status;
   final bool viaLdx;
+  final double bytesPerSecond;
+  final int? etaSeconds;
   final String? errorMessage;
 
   double get progress =>
@@ -175,6 +179,9 @@ class ActiveTransfer {
     int? transferredBytes,
     String? currentFileName,
     TransferStatus? status,
+    double? bytesPerSecond,
+    int? etaSeconds,
+    bool clearEta = false,
     String? errorMessage,
   }) {
     return ActiveTransfer(
@@ -187,6 +194,8 @@ class ActiveTransfer {
       currentFileName: currentFileName ?? this.currentFileName,
       status: status ?? this.status,
       viaLdx: viaLdx,
+      bytesPerSecond: bytesPerSecond ?? this.bytesPerSecond,
+      etaSeconds: clearEta ? null : (etaSeconds ?? this.etaSeconds),
       errorMessage: errorMessage ?? this.errorMessage,
     );
   }
@@ -297,4 +306,30 @@ class LocalIdentity {
   final String name;
   final String platform;
   final String appVersion;
+}
+
+/// 新消息（Inbox）统一内容类型。
+enum IncomingItemType { text, image, file }
+
+/// 新消息（Inbox）聚合时间线条目（零破坏现有存储，直接投影入站消息与文件/图片）。
+class IncomingFeedItem {
+  const IncomingFeedItem({
+    required this.id,
+    required this.type,
+    required this.peerName,
+    required this.timestampMs,
+    this.text = '',
+    this.fileName = '',
+    this.filePath = '',
+    this.size = 0,
+  });
+
+  final String id;
+  final IncomingItemType type;
+  final String peerName;
+  final int timestampMs;
+  final String text;
+  final String fileName;
+  final String filePath;
+  final int size;
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_strings.dart';
 import 'app_theme.dart';
@@ -16,6 +17,7 @@ class TextInputDialog extends StatefulWidget {
     this.maxLines = 1,
     this.maxLength,
     this.keyboardType,
+    this.showPasteButton = false,
   });
 
   final String title;
@@ -26,6 +28,7 @@ class TextInputDialog extends StatefulWidget {
   final int maxLines;
   final int? maxLength;
   final TextInputType? keyboardType;
+  final bool showPasteButton;
 
   @override
   State<TextInputDialog> createState() => _TextInputDialogState();
@@ -82,6 +85,21 @@ class _TextInputDialogState extends State<TextInputDialog> {
       ),
       actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       actions: <Widget>[
+        if (widget.showPasteButton)
+          TextButton.icon(
+            onPressed: () async {
+              final data = await Clipboard.getData(Clipboard.kTextPlain);
+              final text = data?.text;
+              if (text != null && text.isNotEmpty && mounted) {
+                _controller.text = text;
+                _controller.selection = TextSelection.collapsed(
+                  offset: text.length,
+                );
+              }
+            },
+            icon: const Icon(Icons.content_paste_rounded, size: 16),
+            label: Text(context.s.t('粘贴', '貼上', 'Paste')),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(context.s.cancel),

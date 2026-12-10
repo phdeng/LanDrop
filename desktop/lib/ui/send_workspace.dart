@@ -1,13 +1,11 @@
 import 'dart:io';
 
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/desktop/desktop_integration.dart';
-import '../core/protocol/path_expander.dart';
 import '../core/protocol/path_safety.dart';
 import '../l10n/app_strings.dart';
 import '../state/desktop_controller.dart';
@@ -29,8 +27,6 @@ class SendWorkspace extends StatefulWidget {
 }
 
 class SendWorkspaceState extends State<SendWorkspace> {
-  bool _dragging = false;
-
   final List<String> _imagePaths = <String>[];
   int _activeImageIdx = 0;
   final List<String> _filePaths = <String>[];
@@ -48,6 +44,27 @@ class SendWorkspaceState extends State<SendWorkspace> {
     setState(() {
       _imagePaths.add(path);
       _activeImageIdx = _imagePaths.length - 1;
+    });
+  }
+
+  /// 批量加入外部拖入的图片路径并高亮预览最新一张。
+  void addImagePaths(List<String> paths) {
+    final valid = paths
+        .where((p) => p.isNotEmpty && File(p).existsSync())
+        .toList();
+    if (valid.isEmpty || !mounted) return;
+    setState(() {
+      _imagePaths.addAll(valid);
+      _activeImageIdx = _imagePaths.length - 1;
+    });
+  }
+
+  /// 批量加入外部拖入的文件或文件夹路径。
+  void addFilePaths(List<String> paths) {
+    final valid = paths.where((p) => p.isNotEmpty).toList();
+    if (valid.isEmpty || !mounted) return;
+    setState(() {
+      _filePaths.addAll(valid);
     });
   }
 
@@ -192,38 +209,17 @@ class SendWorkspaceState extends State<SendWorkspace> {
     return Column(
       children: <Widget>[
         Expanded(
-          child: DropTarget(
-            onDragEntered: (_) => setState(() => _dragging = true),
-            onDragExited: (_) => setState(() => _dragging = false),
-            onDragDone: (detail) {
-              setState(() => _dragging = false);
-              final dropped = detail.files
-                  .map((e) => e.path)
-                  .where(isImageFileName)
-                  .toList();
-              if (dropped.isNotEmpty) {
-                setState(() {
-                  _imagePaths.addAll(dropped);
-                  _activeImageIdx = _imagePaths.length - 1;
-                });
-              }
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: _dragging
-                    ? AppTheme.accent(context).withValues(alpha: 0.08)
-                    : AppTheme.recessedBg(context),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: _dragging
-                      ? AppTheme.accent(context)
-                      : AppTheme.subtleHairline(context),
-                  width: _dragging ? 1.5 : 1,
-                ),
+          child: Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppTheme.recessedBg(context),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppTheme.subtleHairline(context),
+                width: 1,
               ),
-              child: activePath != null && File(activePath).existsSync()
+            ),
+            child: activePath != null && File(activePath).existsSync()
                   ? Padding(
                       padding: const EdgeInsets.all(14),
                       child: ClipRRect(
@@ -274,7 +270,6 @@ class SendWorkspaceState extends State<SendWorkspace> {
                         ],
                       ),
                     ),
-            ),
           ),
         ),
         if (_imagePaths.length > 1) ...<Widget>[
@@ -464,33 +459,18 @@ class SendWorkspaceState extends State<SendWorkspace> {
     return Column(
       children: <Widget>[
         Expanded(
-          child: DropTarget(
-            onDragEntered: (_) => setState(() => _dragging = true),
-            onDragExited: (_) => setState(() => _dragging = false),
-            onDragDone: (detail) {
-              setState(() => _dragging = false);
-              final dropped = detail.files.map((e) => e.path).toList();
-              if (dropped.isNotEmpty) {
-                setState(() => _filePaths.addAll(dropped));
-              }
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: _dragging
-                    ? AppTheme.accent(context).withValues(alpha: 0.08)
-                    : AppTheme.recessedBg(context),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: _dragging
-                      ? AppTheme.accent(context)
-                      : AppTheme.subtleHairline(context),
-                  width: _dragging ? 1.5 : 1,
-                ),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppTheme.recessedBg(context),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppTheme.subtleHairline(context),
+                width: 1,
               ),
-              child: _filePaths.isEmpty
+            ),
+            child: _filePaths.isEmpty
                   ? Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -590,7 +570,6 @@ class SendWorkspaceState extends State<SendWorkspace> {
                         );
                       },
                     ),
-            ),
           ),
         ),
         const SizedBox(height: 14),

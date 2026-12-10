@@ -230,6 +230,36 @@ class DesktopStorage {
     await _prefs?.setString(_keyViewModes, jsonEncode(modes));
   }
 
+  bool getAutoSwitchOnIncoming() {
+    final v = _settings['autoSwitchOnIncoming'];
+    return v is bool ? v : true;
+  }
+
+  Future<void> setAutoSwitchOnIncoming(bool value) async {
+    _settings['autoSwitchOnIncoming'] = value;
+    _saveSettingsJson();
+  }
+
+  bool getBringWindowToFrontOnIncoming() {
+    final v = _settings['bringWindowToFrontOnIncoming'];
+    return v is bool ? v : false;
+  }
+
+  Future<void> setBringWindowToFrontOnIncoming(bool value) async {
+    _settings['bringWindowToFrontOnIncoming'] = value;
+    _saveSettingsJson();
+  }
+
+  int getInboxLastReadAtMs() {
+    final v = _settings['inboxLastReadAtMs'];
+    return v is num ? v.toInt() : 0;
+  }
+
+  Future<void> setInboxLastReadAtMs(int tsMs) async {
+    _settings['inboxLastReadAtMs'] = tsMs;
+    _saveSettingsJson();
+  }
+
   // ---- 直接读写 Electron 兼容 messages.json ----
 
   List<TextMessageRecord> loadMessages() {

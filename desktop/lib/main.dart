@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -9,12 +10,14 @@ import 'package:window_manager/window_manager.dart';
 
 import 'core/constants.dart';
 import 'core/desktop/desktop_integration.dart';
+import 'core/models/models.dart';
 import 'core/protocol/path_expander.dart';
 import 'core/protocol/path_safety.dart';
 import 'l10n/app_strings.dart';
 import 'state/desktop_controller.dart';
 import 'ui/app_theme.dart';
 import 'ui/history_workspace.dart';
+import 'ui/inbox_workspace.dart';
 import 'ui/queue_workspace.dart';
 import 'ui/send_workspace.dart';
 import 'ui/settings_dialog.dart';
@@ -22,6 +25,9 @@ import 'ui/sidebar_panel.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // 提高图片内存缓存上限，保证历史图片二次切回直接命中缓存零解码延迟。
+  PaintingBinding.instance.imageCache.maximumSize = 240;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 128 * 1024 * 1024;
   await DesktopIntegration.initWindow();
   await DesktopIntegration.initTray();
   runApp(const LanDropDesktopApp());
@@ -36,10 +42,17 @@ class LanDropDesktopApp extends StatefulWidget {
 
 class _LanDropDesktopAppState extends State<LanDropDesktopApp> {
   final DesktopController _controller = DesktopController();
+  late final Listenable _appThemeLocaleListenable;
+  late final Widget _shell;
 
   @override
   void initState() {
     super.initState();
+    _appThemeLocaleListenable = Listenable.merge(<Listenable>[
+      _controller.themeModeNotifier,
+      _controller.localeNotifier,
+    ]);
+    _shell = _DesktopShell(controller: _controller);
     unawaited(_controller.init());
   }
 
@@ -51,25 +64,27 @@ class _LanDropDesktopAppState extends State<LanDropDesktopApp> {
 
   @override
   Widget build(BuildContext context) {
+    // 仅监听主题与语言变更，避免设备扫描/传输进度/切页触发整棵 MaterialApp 重建。
     return AnimatedBuilder(
-      animation: _controller,
-      builder: (_, __) => MaterialApp(
+      animation: _appThemeLocaleListenable,
+      builder: (_, child) => MaterialApp(
         title: 'LanDrop',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
-        themeMode: _controller.themeMode,
-        locale: _controller.locale,
+        themeMode: _controller.themeModeNotifier.value,
+        locale: _controller.localeNotifier.value,
         supportedLocales: AppStrings.supportedLocales,
         localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        themeAnimationDuration: const Duration(milliseconds: 180),
+        themeAnimationDuration: const Duration(milliseconds: 160),
         themeAnimationCurve: Curves.easeOutCubic,
-        home: _DesktopShell(controller: _controller),
+        home: child,
       ),
+      child: _shell,
     );
   }
 }
@@ -87,11 +102,15 @@ class _DesktopShellState extends State<_DesktopShell>
     with WindowListener, TrayListener {
   DesktopSection _section = DesktopSection.send;
   int _sendMode = 0; // 0: 图片/截图, 1: 文本, 2: 文件
+  int _inboxFilter = 0; // 0: 全部, 1: 文本, 2: 图片, 3: 文件
   int _queueFilter = 0; // 0: 进行中, 1: 已完成
   int _historyTab = 2; // 0: 消息, 1: 文件, 2: 图片
   bool _historySelectionMode = false;
+  bool _windowDragging = false;
   String? _showingOfferId;
   final GlobalKey<SendWorkspaceState> _sendKey = GlobalKey<SendWorkspaceState>();
+  final GlobalKey<InboxWorkspaceState> _inboxKey =
+      GlobalKey<InboxWorkspaceState>();
   final GlobalKey<HistoryWorkspaceState> _historyKey =
       GlobalKey<HistoryWorkspaceState>();
 
@@ -104,6 +123,7 @@ class _DesktopShellState extends State<_DesktopShell>
     widget.controller.addListener(_onControllerChanged);
     widget.controller.onToast = _showToast;
     widget.controller.onScreenshotCaptured = _handleScreenshotCaptured;
+    widget.controller.onIncomingContentArrived = _handleIncomingContentArrived;
   }
 
   @override
@@ -114,6 +134,7 @@ class _DesktopShellState extends State<_DesktopShell>
     widget.controller.removeListener(_onControllerChanged);
     widget.controller.onToast = null;
     widget.controller.onScreenshotCaptured = null;
+    widget.controller.onIncomingContentArrived = null;
     super.dispose();
   }
 
@@ -159,6 +180,99 @@ class _DesktopShellState extends State<_DesktopShell>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _sendKey.currentState?.addImagePath(imagePath);
     });
+  }
+
+  /// 全窗口拖拽智能路由：纯图片自动定位「发送 → 图片/截图」，含文件或文件夹自动定位「发送 → 文件」。
+  void _handleWindowDrop(DropDoneDetails detail) {
+    if (_windowDragging) {
+      setState(() => _windowDragging = false);
+    }
+    final paths = detail.files
+        .map((e) => e.path)
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (paths.isEmpty || !mounted) return;
+
+    final allImages = paths.every((path) {
+      if (Directory(path).existsSync()) return false;
+      return isImageFileName(path);
+    });
+
+    final targetMode = allImages ? 0 : 2;
+    setState(() {
+      _section = DesktopSection.send;
+      _sendMode = targetMode;
+      if (_historySelectionMode) {
+        _historySelectionMode = false;
+        _historyKey.currentState?.exitSelectionMode();
+      }
+    });
+    unawaited(DesktopIntegration.showAndFocusWindow());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (allImages) {
+        _sendKey.currentState?.addImagePaths(paths);
+      } else {
+        _sendKey.currentState?.addFilePaths(paths);
+      }
+    });
+  }
+
+  void _openInboxAndScrollTop() {
+    if (!mounted) return;
+    setState(() {
+      _section = DesktopSection.inbox;
+      _inboxFilter = 0;
+      if (_historySelectionMode) {
+        _historySelectionMode = false;
+        _historyKey.currentState?.exitSelectionMode();
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _inboxKey.currentState?.scrollToTop();
+    });
+  }
+
+  /// 收到新消息（文本/图片/文件）后的自动跳转与防打断路由。
+  Future<void> _handleIncomingContentArrived(IncomingFeedItem latest) async {
+    if (!mounted) return;
+    final c = widget.controller;
+    final s = context.s;
+    final typeLabel = switch (latest.type) {
+      IncomingItemType.text => s.t('文本消息', '文字訊息', 'text message'),
+      IncomingItemType.image => s.t('图片', '圖片', 'image'),
+      IncomingItemType.file => s.t('文件', '檔案', 'file'),
+    };
+    final hint = s.t(
+      '收到来自 ${latest.peerName} 的新$typeLabel',
+      '收到來自 ${latest.peerName} 的新$typeLabel',
+      'New $typeLabel from ${latest.peerName}',
+    );
+
+    final isModalOpen = ModalRoute.of(context)?.isCurrent != true;
+    final isUserBusy = _isEditableFocused() || _historySelectionMode || isModalOpen;
+
+    if (!c.autoSwitchOnIncoming || isUserBusy) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(hint),
+          duration: const Duration(seconds: 4),
+          action: SnackBarAction(
+            label: s.t('查看', '檢視', 'View'),
+            onPressed: _openInboxAndScrollTop,
+          ),
+        ),
+      );
+      return;
+    }
+
+    _openInboxAndScrollTop();
+
+    if (c.bringWindowToFrontOnIncoming) {
+      final visible = await DesktopIntegration.isWindowVisible();
+      if (!visible) {
+        await DesktopIntegration.showAndFocusWindow();
+      }
+    }
   }
 
   @override
@@ -309,37 +423,55 @@ class _DesktopShellState extends State<_DesktopShell>
 
     final sectionIndex = switch (_section) {
       DesktopSection.send => 0,
-      DesktopSection.queue => 1,
-      DesktopSection.history => 2,
-      DesktopSection.settings => 3,
+      DesktopSection.inbox => 1,
+      DesktopSection.queue => 2,
+      DesktopSection.history => 3,
+      DesktopSection.settings => 4,
     };
 
-    return Scaffold(
-      backgroundColor: AppTheme.canvasBg(context),
-      body: Row(
+    return DropTarget(
+      onDragEntered: (_) {
+        if (!_windowDragging) setState(() => _windowDragging = true);
+      },
+      onDragExited: (_) {
+        if (_windowDragging) setState(() => _windowDragging = false);
+      },
+      onDragDone: _handleWindowDrop,
+      child: Stack(
+        children: <Widget>[
+          Scaffold(
+            backgroundColor: AppTheme.canvasBg(context),
+            body: Row(
               children: <Widget>[
-                // 左侧通顶通底 Apple 原生侧边栏（240px，承载全部一级导航）
-                SidebarPanel(
-                  controller: c,
-                  activeSection: _section,
-                  onSelectSection: (next) {
-                    setState(() {
-                      _section = next;
-                      if (next != DesktopSection.history) {
-                        _historySelectionMode = false;
-                        _historyKey.currentState?.exitSelectionMode();
+                // 左侧通顶通底 Apple 原生侧边栏（240px，承载全部一级导航，独立重绘边界）
+                RepaintBoundary(
+                  child: SidebarPanel(
+                    controller: c,
+                    activeSection: _section,
+                    onSelectSection: (next) {
+                      if (_section == next) return;
+                      setState(() {
+                        _section = next;
+                        if (next != DesktopSection.history) {
+                          _historySelectionMode = false;
+                          _historyKey.currentState?.exitSelectionMode();
+                        }
+                      });
+                      if (next == DesktopSection.history) c.clearUnread();
+                    },
+                    onSelectPeer: (peerId) {
+                      final needSwitch = _section != DesktopSection.send;
+                      final needExitSel = _historySelectionMode;
+                      c.selectPeer(peerId);
+                      if (needSwitch || needExitSel) {
+                        setState(() {
+                          _section = DesktopSection.send;
+                          _historySelectionMode = false;
+                          _historyKey.currentState?.exitSelectionMode();
+                        });
                       }
-                    });
-                    if (next == DesktopSection.history) c.clearUnread();
-                  },
-                  onSelectPeer: (peerId) {
-                    c.selectPeer(peerId);
-                    setState(() {
-                      _section = DesktopSection.send;
-                      _historySelectionMode = false;
-                      _historyKey.currentState?.exitSelectionMode();
-                    });
-                  },
+                    },
+                  ),
                 ),
 
                 // 全窗口唯一的 0.5pt 垂直发丝分割线
@@ -354,31 +486,51 @@ class _DesktopShellState extends State<_DesktopShell>
                     children: <Widget>[
                       _buildUnifiedToolbar(context, c, s, isDark, peer),
 
-                      // 主内容区（发送 / 传输队列 / 历史记录 / 独立设置页）
+                      // 主内容区（按需懒挂载 + 隐藏页冻结复用 + RepaintBoundary 隔离，实现零掉帧瞬切）
                       Expanded(
-                        child: IndexedStack(
-                          index: sectionIndex,
+                        child: Stack(
+                          fit: StackFit.expand,
                           children: <Widget>[
-                            SendWorkspace(
-                              key: _sendKey,
-                              controller: c,
-                              modeIndex: _sendMode,
+                            _LazyFrozenPane(
+                              active: sectionIndex == 0,
+                              builder: (_) => SendWorkspace(
+                                key: _sendKey,
+                                controller: c,
+                                modeIndex: _sendMode,
+                              ),
                             ),
-                            QueueWorkspace(
-                              controller: c,
-                              filterIndex: _queueFilter,
+                            _LazyFrozenPane(
+                              active: sectionIndex == 1,
+                              builder: (_) => InboxWorkspace(
+                                key: _inboxKey,
+                                controller: c,
+                                filterIndex: _inboxFilter,
+                              ),
                             ),
-                            HistoryWorkspace(
-                              key: _historyKey,
-                              controller: c,
-                              tabIndex: _historyTab,
-                              onSelectionModeChanged: (v) {
-                                if (_historySelectionMode != v) {
-                                  setState(() => _historySelectionMode = v);
-                                }
-                              },
+                            _LazyFrozenPane(
+                              active: sectionIndex == 2,
+                              builder: (_) => QueueWorkspace(
+                                controller: c,
+                                filterIndex: _queueFilter,
+                              ),
                             ),
-                            SettingsWorkspace(controller: c),
+                            _LazyFrozenPane(
+                              active: sectionIndex == 3,
+                              builder: (_) => HistoryWorkspace(
+                                key: _historyKey,
+                                controller: c,
+                                tabIndex: _historyTab,
+                                onSelectionModeChanged: (v) {
+                                  if (_historySelectionMode != v) {
+                                    setState(() => _historySelectionMode = v);
+                                  }
+                                },
+                              ),
+                            ),
+                            _LazyFrozenPane(
+                              active: sectionIndex == 4,
+                              builder: (_) => SettingsWorkspace(controller: c),
+                            ),
                           ],
                         ),
                       ),
@@ -466,6 +618,70 @@ class _DesktopShellState extends State<_DesktopShell>
                 ),
               ],
             ),
+          ),
+          if (_windowDragging)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Container(
+                  margin: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.accent(context).withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppTheme.accent(context),
+                      width: 2,
+                    ),
+                  ),
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.canvasBg(context).withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppTheme.accent(context).withValues(alpha: 0.35),
+                        ),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.12),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            Icons.drive_folder_upload_rounded,
+                            size: 20,
+                            color: AppTheme.accent(context),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            s.t(
+                              '松开即可自动识别图片 / 文件 / 文件夹并准备发送',
+                              '放開即可自動辨識圖片 / 檔案 / 資料夾並準備傳送',
+                              'Drop to auto-route images, files, or folders to Send',
+                            ),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.primaryText(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -541,6 +757,66 @@ class _DesktopShellState extends State<_DesktopShell>
           ),
         ];
 
+      case DesktopSection.inbox:
+        final unreadCount = c.unreadInboxCount;
+        final totalInbox = c.incomingFeed.length;
+        leftTitle = Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              s.t('新消息', '新訊息', 'Inbox'),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.primaryText(context),
+              ),
+            ),
+            Text(
+              unreadCount > 0
+                  ? s.t('刚刚收到 $unreadCount 条新内容', '剛剛收到 $unreadCount 筆新內容', '$unreadCount new item(s)')
+                  : s.t('共 $totalInbox 条收到记录', '共 $totalInbox 筆收到記錄', '$totalInbox received item(s)'),
+              style: TextStyle(
+                fontSize: 11,
+                color: unreadCount > 0
+                    ? AppTheme.accent(context)
+                    : AppTheme.tertiaryText(context),
+              ),
+            ),
+          ],
+        );
+        centerSegment = SizedBox(
+          width: 248,
+          child: LiquidSegmentedControl(
+            labels: <String>[
+              s.t('全部', '全部', 'All'),
+              s.t('文本', '文字', 'Text'),
+              s.t('图片', '圖片', 'Images'),
+              s.t('文件', '檔案', 'Files'),
+            ],
+            selectedIndex: _inboxFilter,
+            onChanged: (i) => setState(() => _inboxFilter = i),
+          ),
+        );
+        rightActions = <Widget>[
+          CircleActionButton(
+            icon: Icons.done_all_rounded,
+            tooltip: s.t('全部标为已读', '全部標為已讀', 'Mark All Read'),
+            onPressed: unreadCount == 0 ? null : () => c.markAllInboxRead(),
+          ),
+          const SizedBox(width: 4),
+          CircleActionButton(
+            icon: c.autoSwitchOnIncoming
+                ? Icons.bolt_rounded
+                : Icons.bolt_outlined,
+            tooltip: c.autoSwitchOnIncoming
+                ? s.t('已开启收到新消息自动跳转（点击关闭）', '已開啟收到新訊息自動跳轉（點擊關閉）', 'Auto-switch ON (click to disable)')
+                : s.t('已关闭收到新消息自动跳转（点击开启）', '已關閉收到新訊息自動跳轉（點擊開啟）', 'Auto-switch OFF (click to enable)'),
+            selected: c.autoSwitchOnIncoming,
+            onPressed: () => c.setAutoSwitchOnIncoming(!c.autoSwitchOnIncoming),
+          ),
+        ];
+
       case DesktopSection.queue:
         final activeCount = c.activeTransferCount;
         leftTitle = Column(
@@ -595,16 +871,39 @@ class _DesktopShellState extends State<_DesktopShell>
               icon: Icons.delete_sweep_outlined,
               tooltip: s.t('清除已完成', '清除已完成', 'Clear Finished'),
               onPressed: c.transfers.any((t) => !t.isActive)
-                  ? c.clearCompletedTransfers
+                  ? () async {
+                      final ok = await showDestructiveConfirmDialog(
+                        context,
+                        title: s.t('确认清除已完成记录？', '確認清除已完成記錄？', 'Clear Finished Transfers?'),
+                        message: s.t(
+                          '将清除队列中所有已完成、已取消或失败的任务记录（不会删除已保存的本地文件）。',
+                          '將清除佇列中所有已完成、已取消或失敗的任務記錄（不會刪除已儲存的本機檔案）。',
+                          'This removes completed, canceled, and failed items from the queue without deleting saved files.',
+                        ),
+                        cancelLabel: s.cancel,
+                        confirmLabel: s.t('确认清除', '確認清除', 'Clear'),
+                      );
+                      if (ok) c.clearCompletedTransfers();
+                    }
                   : null,
             ),
         ];
 
       case DesktopSection.history:
-        final imagesCount = c.fileHistory.where((f) => f.isImage).length;
-        final docsCount = c.fileHistory.where((f) => !f.isImage).length;
+        final imagesCount = c.imageHistory.length;
+        final docsCount = c.docHistory.length;
         final tabKey = const <String>['texts', 'files', 'images'][_historyTab];
         final isGrid = c.isHistoryGridMode(tabKey);
+        final currentTabCount = switch (_historyTab) {
+          0 => c.messages.length,
+          1 => docsCount,
+          _ => imagesCount,
+        };
+        final currentTabLabel = switch (_historyTab) {
+          0 => s.t('文本消息', '文字訊息', 'text messages'),
+          1 => s.t('文件记录', '檔案記錄', 'file records'),
+          _ => s.t('图片记录', '圖片記錄', 'image records'),
+        };
         final subCount = switch (_historyTab) {
           0 => s.t('${c.messages.length} 条消息', '${c.messages.length} 條訊息', '${c.messages.length} messages'),
           1 => s.t('$docsCount 个文件', '$docsCount 個檔案', '$docsCount files'),
@@ -694,32 +993,31 @@ class _DesktopShellState extends State<_DesktopShell>
                   },
                 ),
                 const SizedBox(width: 4),
-                PopupMenuButton<String>(
-                  tooltip: s.t('更多操作', '更多操作', 'More'),
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    Icons.more_horiz_rounded,
-                    size: 18,
-                    color: isDark
-                        ? const Color(0xFFAEAEB2)
-                        : const Color(0xFF515154),
-                  ),
-                  onSelected: (value) {
-                    if (value == 'clear') {
-                      c.clearCurrentHistory(tabKey);
-                    }
-                  },
-                  itemBuilder: (_) => <PopupMenuEntry<String>>[
-                    PopupMenuItem<String>(
-                      value: 'clear',
-                      child: Text(
-                        s.t('清空当前分类', '清空目前分類', 'Clear Current Tab'),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  ],
+                CircleActionButton(
+                  icon: Icons.delete_sweep_outlined,
+                  tooltip: s.t('清空当前分类', '清空目前分類', 'Clear Current Tab'),
+                  onPressed: currentTabCount == 0
+                      ? null
+                      : () async {
+                          final ok = await showDestructiveConfirmDialog(
+                            context,
+                            title: s.t(
+                              '确认清空全部$currentTabLabel？',
+                              '確認清空全部$currentTabLabel？',
+                              'Clear all $currentTabLabel?',
+                            ),
+                            message: s.t(
+                              '将清空当前分类下的全部 $currentTabCount 条历史记录，操作不可撤销（不会删除硬盘上的本地原文件）。',
+                              '將清空目前分類下的全部 $currentTabCount 筆歷史記錄，操作無法復原（不會刪除硬碟上的本機原檔）。',
+                              'This will remove all $currentTabCount history records in this tab. Original local files will not be deleted.',
+                            ),
+                            cancelLabel: s.cancel,
+                            confirmLabel: s.t('确认清空', '確認清空', 'Clear All'),
+                          );
+                          if (ok) {
+                            await c.clearCurrentHistory(tabKey);
+                          }
+                        },
                 ),
               ];
 
@@ -780,6 +1078,57 @@ class _DesktopShellState extends State<_DesktopShell>
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 按需懒挂载 + 隐藏态冻结复用容器：
+/// - 未曾激活过的页面零挂载、零初始化开销；
+/// - 激活后保留页面状态（草稿、滚动位置、图片解码树）；
+/// - 切走进入隐藏态时冻结 Ticker 并直接复用缓存的子 Widget，彻底避免后台页面随父级刷新空转重建。
+class _LazyFrozenPane extends StatefulWidget {
+  const _LazyFrozenPane({
+    required this.active,
+    required this.builder,
+  });
+
+  final bool active;
+  final WidgetBuilder builder;
+
+  @override
+  State<_LazyFrozenPane> createState() => _LazyFrozenPaneState();
+}
+
+class _LazyFrozenPaneState extends State<_LazyFrozenPane> {
+  bool _hasActivated = false;
+  Widget? _cachedChild;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _hasActivated = true;
+  }
+
+  @override
+  void didUpdateWidget(covariant _LazyFrozenPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !_hasActivated) {
+      _hasActivated = true;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_hasActivated) return const SizedBox.shrink();
+    if (widget.active || _cachedChild == null) {
+      _cachedChild = widget.builder(context);
+    }
+    return Offstage(
+      offstage: !widget.active,
+      child: TickerMode(
+        enabled: widget.active,
+        child: RepaintBoundary(child: _cachedChild!),
       ),
     );
   }

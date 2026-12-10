@@ -14,6 +14,8 @@ class AppStorage {
   static const _keyDeviceId = 'landrop_device_id';
   static const _keyDeviceName = 'landrop_device_name';
   static const _keyAutoAccept = 'landrop_auto_accept';
+  static const _keyAutoSwitchOnIncoming = 'landrop_auto_switch_on_incoming';
+  static const _keyInboxLastReadAtMs = 'landrop_inbox_last_read_at_ms';
   static const _keyThemeMode = 'landrop_theme_mode';
   static const _keyLanguage = 'landrop_language';
   static const _keyViewModes = 'landrop_history_view_modes';
@@ -84,6 +86,19 @@ class AppStorage {
 
   Future<void> setAutoAccept(bool value) async {
     await _prefs?.setBool(_keyAutoAccept, value);
+  }
+
+  bool getAutoSwitchOnIncoming() =>
+      _prefs?.getBool(_keyAutoSwitchOnIncoming) ?? true;
+
+  Future<void> setAutoSwitchOnIncoming(bool value) async {
+    await _prefs?.setBool(_keyAutoSwitchOnIncoming, value);
+  }
+
+  int getInboxLastReadAtMs() => _prefs?.getInt(_keyInboxLastReadAtMs) ?? 0;
+
+  Future<void> setInboxLastReadAtMs(int tsMs) async {
+    await _prefs?.setInt(_keyInboxLastReadAtMs, tsMs);
   }
 
   String getThemeMode() => _prefs?.getString(_keyThemeMode) ?? 'system';

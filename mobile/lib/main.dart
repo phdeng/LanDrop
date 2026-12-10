@@ -11,10 +11,13 @@ import 'state/landrop_controller.dart';
 import 'ui/app_theme.dart';
 import 'ui/history_screen.dart';
 import 'ui/home_screen.dart';
+import 'ui/inbox_screen.dart';
 import 'ui/settings_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  PaintingBinding.instance.imageCache.maximumSize = 200;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 100 * 1024 * 1024;
   runApp(const LanDropApp());
 }
 
@@ -27,10 +30,17 @@ class LanDropApp extends StatefulWidget {
 
 class _LanDropAppState extends State<LanDropApp> {
   final LanDropController _controller = LanDropController();
+  late final Listenable _themeLocaleListenable;
+  late final Widget _shell;
 
   @override
   void initState() {
     super.initState();
+    _themeLocaleListenable = Listenable.merge(<Listenable>[
+      _controller.themeModeNotifier,
+      _controller.localeNotifier,
+    ]);
+    _shell = _MainShell(controller: _controller);
     unawaited(_controller.init());
   }
 
@@ -42,25 +52,27 @@ class _LanDropAppState extends State<LanDropApp> {
 
   @override
   Widget build(BuildContext context) {
+    // 仅监听主题与语言变更，避免局域网扫描/传输进度触发整棵 MaterialApp 重建。
     return AnimatedBuilder(
-      animation: _controller,
-      builder: (_, __) => MaterialApp(
+      animation: _themeLocaleListenable,
+      builder: (_, child) => MaterialApp(
         title: 'LanDrop',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
-        themeMode: _controller.themeMode,
-        locale: _controller.locale,
+        themeMode: _controller.themeModeNotifier.value,
+        locale: _controller.localeNotifier.value,
         supportedLocales: AppStrings.supportedLocales,
         localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        themeAnimationDuration: const Duration(milliseconds: 180),
+        themeAnimationDuration: const Duration(milliseconds: 160),
         themeAnimationCurve: Curves.easeOutCubic,
-        home: _MainShell(controller: _controller),
+        home: child,
       ),
+      child: _shell,
     );
   }
 }
@@ -75,8 +87,9 @@ class _MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
-  int _tabIndex = 0;
+  int _tabIndex = 0; // 0: 设备, 1: 新消息, 2: 历史, 3: 设置
   String? _showingOfferId;
+  final GlobalKey<InboxScreenState> _inboxKey = GlobalKey<InboxScreenState>();
 
   @override
   void initState() {
@@ -85,6 +98,7 @@ class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
     widget.controller.addListener(_onControllerChanged);
     widget.controller.onNewTextToast = _showIncomingTextSnackBar;
     widget.controller.onInfoToast = _showInfoSnackBar;
+    widget.controller.onIncomingContentArrived = _handleIncomingContentArrived;
   }
 
   @override
@@ -93,7 +107,59 @@ class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
     widget.controller.removeListener(_onControllerChanged);
     widget.controller.onNewTextToast = null;
     widget.controller.onInfoToast = null;
+    widget.controller.onIncomingContentArrived = null;
     super.dispose();
+  }
+
+  bool _isEditableFocused() {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return false;
+    if (focusContext.widget is EditableText) return true;
+    return focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  void _openInboxTab() {
+    if (!mounted) return;
+    setState(() => _tabIndex = 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _inboxKey.currentState?.resetAndScrollToTop();
+    });
+  }
+
+  /// 收到新消息（文本/图片/文件）后的移动端自动跳转与防打断路由。
+  void _handleIncomingContentArrived(IncomingFeedItem latest) {
+    if (!mounted) return;
+    final c = widget.controller;
+    final s = context.s;
+    final isModalOpen = ModalRoute.of(context)?.isCurrent != true;
+    final isUserBusy = _isEditableFocused() || isModalOpen;
+
+    if (!c.autoSwitchOnIncoming || isUserBusy) {
+      final typeLabel = switch (latest.type) {
+        IncomingItemType.text => s.t('文本消息', '文字訊息', 'text message'),
+        IncomingItemType.image => s.t('图片', '圖片', 'image'),
+        IncomingItemType.file => s.t('文件', '檔案', 'file'),
+      };
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t(
+              '收到来自 ${latest.peerName} 的新$typeLabel',
+              '收到來自 ${latest.peerName} 的新$typeLabel',
+              'New $typeLabel from ${latest.peerName}',
+            ),
+          ),
+          duration: const Duration(seconds: 4),
+          action: SnackBarAction(
+            label: s.t('查看', '檢視', 'View'),
+            onPressed: _openInboxTab,
+          ),
+        ),
+      );
+      return;
+    }
+
+    _openInboxTab();
   }
 
   @override
@@ -281,56 +347,122 @@ class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[
-      HomeScreen(controller: widget.controller),
-      HistoryScreen(controller: widget.controller),
-      SettingsScreen(controller: widget.controller),
-    ];
-
     return LiquidBackground(
       child: Scaffold(
         extendBody: true,
         backgroundColor: Colors.transparent,
-        body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 180),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) =>
-              FadeTransition(opacity: animation, child: child),
-          child: KeyedSubtree(
-            key: ValueKey<int>(_tabIndex),
-            child: pages[_tabIndex],
-          ),
+        body: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            _LazyFrozenPane(
+              active: _tabIndex == 0,
+              builder: (_) => HomeScreen(controller: widget.controller),
+            ),
+            _LazyFrozenPane(
+              active: _tabIndex == 1,
+              builder: (_) => InboxScreen(
+                key: _inboxKey,
+                controller: widget.controller,
+              ),
+            ),
+            _LazyFrozenPane(
+              active: _tabIndex == 2,
+              builder: (_) => HistoryScreen(controller: widget.controller),
+            ),
+            _LazyFrozenPane(
+              active: _tabIndex == 3,
+              builder: (_) => SettingsScreen(controller: widget.controller),
+            ),
+          ],
         ),
         bottomNavigationBar: _FloatingNavBar(
           selectedIndex: _tabIndex,
-          onSelected: (i) => setState(() => _tabIndex = i),
+          inboxUnreadCount: widget.controller.unreadInboxCount,
+          historyUnreadCount: widget.controller.unreadHistoryCount,
+          onSelected: (i) {
+            if (_tabIndex == i) return;
+            setState(() => _tabIndex = i);
+            if (i == 2) widget.controller.clearUnreadHistory();
+          },
         ),
       ),
     );
   }
 }
 
-/// 液态玻璃悬浮胶囊底部导航栏（带弹性滑动高亮胶囊指示器）。
+/// 按需懒挂载 + 隐藏态冻结复用容器（保留历史分页与滚动位置，避免后台页随扫描/进度重建）。
+class _LazyFrozenPane extends StatefulWidget {
+  const _LazyFrozenPane({
+    required this.active,
+    required this.builder,
+  });
+
+  final bool active;
+  final WidgetBuilder builder;
+
+  @override
+  State<_LazyFrozenPane> createState() => _LazyFrozenPaneState();
+}
+
+class _LazyFrozenPaneState extends State<_LazyFrozenPane> {
+  bool _hasActivated = false;
+  Widget? _cachedChild;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _hasActivated = true;
+  }
+
+  @override
+  void didUpdateWidget(covariant _LazyFrozenPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !_hasActivated) {
+      _hasActivated = true;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_hasActivated) return const SizedBox.shrink();
+    if (widget.active || _cachedChild == null) {
+      _cachedChild = widget.builder(context);
+    }
+    return Offstage(
+      offstage: !widget.active,
+      child: TickerMode(
+        enabled: widget.active,
+        child: RepaintBoundary(child: _cachedChild!),
+      ),
+    );
+  }
+}
+
+/// 液态玻璃悬浮胶囊底部导航栏（带弹性滑动高亮胶囊指示器与未读角标）。
 class _FloatingNavBar extends StatelessWidget {
   const _FloatingNavBar({
     required this.selectedIndex,
+    required this.inboxUnreadCount,
+    required this.historyUnreadCount,
     required this.onSelected,
   });
 
   final int selectedIndex;
+  final int inboxUnreadCount;
+  final int historyUnreadCount;
   final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final alignX = -1.0 + selectedIndex.toDouble();
+    const tabCount = 4;
+    final alignX = -1.0 + (2.0 * selectedIndex / (tabCount - 1));
     final activePillBg = isDark
         ? AppTheme.primaryBlue.withValues(alpha: 0.28)
         : const Color(0xFFEFF6FF);
 
     return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(26, 0, 26, 12),
+      minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: LiquidGlass(
         borderRadius: 36,
         blurSigma: 12,
@@ -339,7 +471,7 @@ class _FloatingNavBar extends StatelessWidget {
         padding: const EdgeInsets.all(6),
         child: LayoutBuilder(
           builder: (ctx, constraints) {
-            final itemWidth = constraints.maxWidth / 3;
+            final itemWidth = constraints.maxWidth / tabCount;
             return SizedBox(
               height: 54,
               child: Stack(
@@ -372,18 +504,27 @@ class _FloatingNavBar extends StatelessWidget {
                         onTap: () => onSelected(0),
                       ),
                       _NavItem(
+                        icon: Icons.inbox_outlined,
+                        activeIcon: Icons.inbox_rounded,
+                        label: context.s.t('新消息', '新訊息', 'Inbox'),
+                        selected: selectedIndex == 1,
+                        badgeCount: inboxUnreadCount,
+                        onTap: () => onSelected(1),
+                      ),
+                      _NavItem(
                         icon: Icons.history_outlined,
                         activeIcon: Icons.history_rounded,
                         label: context.s.t('历史', '歷史', 'History'),
-                        selected: selectedIndex == 1,
-                        onTap: () => onSelected(1),
+                        selected: selectedIndex == 2,
+                        badgeCount: historyUnreadCount,
+                        onTap: () => onSelected(2),
                       ),
                       _NavItem(
                         icon: Icons.settings_outlined,
                         activeIcon: Icons.settings_rounded,
                         label: context.s.settings,
-                        selected: selectedIndex == 2,
-                        onTap: () => onSelected(2),
+                        selected: selectedIndex == 3,
+                        onTap: () => onSelected(3),
                       ),
                     ],
                   ),
@@ -404,6 +545,7 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -411,6 +553,7 @@ class _NavItem extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -425,15 +568,45 @@ class _NavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            AnimatedScale(
-              scale: selected ? 1.08 : 1.0,
-              duration: const Duration(milliseconds: 240),
-              curve: Curves.easeOutBack,
-              child: Icon(
-                selected ? activeIcon : icon,
-                size: 22,
-                color: selected ? activeFg : inactiveFg,
-              ),
+            Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                AnimatedScale(
+                  scale: selected ? 1.08 : 1.0,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutBack,
+                  child: Icon(
+                    selected ? activeIcon : icon,
+                    size: 22,
+                    color: selected ? activeFg : inactiveFg,
+                  ),
+                ),
+                if (badgeCount > 0)
+                  Positioned(
+                    right: -10,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      constraints: const BoxConstraints(minWidth: 16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        badgeCount > 99 ? '99+' : '$badgeCount',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 2),
             Text(

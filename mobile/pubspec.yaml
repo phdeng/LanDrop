@@ -1,7 +1,7 @@
 name: landrop_mobile
 description: LanDrop iOS & Android 局域网文件传输客户端（兼容桌面端 lan-drop/1 与 ldx/1 协议）
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.1+2
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

@@ -422,11 +422,13 @@ class LiquidSegmentedControl extends StatelessWidget {
     required this.labels,
     required this.selectedIndex,
     required this.onChanged,
+    this.accentActive = false,
   });
 
   final List<String> labels;
   final int selectedIndex;
   final ValueChanged<int> onChanged;
+  final bool accentActive;
 
   @override
   Widget build(BuildContext context) {
@@ -462,15 +464,21 @@ class LiquidSegmentedControl extends StatelessWidget {
                     width: itemWidth,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF2563EB).withValues(alpha: 0.46)
-                          : Colors.white,
+                      color: accentActive
+                          ? AppTheme.primaryBlue
+                          : (isDark
+                              ? const Color(0xFF2563EB).withValues(alpha: 0.46)
+                              : Colors.white),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isDark
-                            ? const Color(0xFF60A5FA).withValues(alpha: 0.45)
-                            : const Color(0xFFCBD5E1).withValues(alpha: 0.65),
-                      ),
+                      border: accentActive
+                          ? null
+                          : Border.all(
+                              color: isDark
+                                  ? const Color(0xFF60A5FA)
+                                      .withValues(alpha: 0.45)
+                                  : const Color(0xFFCBD5E1)
+                                      .withValues(alpha: 0.65),
+                            ),
                       boxShadow: <BoxShadow>[
                         BoxShadow(
                           color: Colors.black
@@ -497,7 +505,7 @@ class LiquidSegmentedControl extends StatelessWidget {
                               fontWeight:
                                   active ? FontWeight.w700 : FontWeight.w500,
                               color: active
-                                  ? (isDark
+                                  ? ((accentActive || isDark)
                                       ? Colors.white
                                       : const Color(0xFF0F172A))
                                   : AppTheme.mutedText(ctx),
@@ -613,4 +621,50 @@ class SurfaceCard extends StatelessWidget {
     }
     return wrapped;
   }
+}
+
+/// 统一的破坏性操作二次确认弹窗（删除/移除防误触）。
+Future<bool> showDestructiveConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String cancelLabel,
+  required String confirmLabel,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+      ),
+      content: Text(
+        message,
+        style: TextStyle(
+          fontSize: 14,
+          height: 1.5,
+          color: AppTheme.mutedText(ctx),
+        ),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: Text(cancelLabel),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(ctx).colorScheme.error,
+            foregroundColor: Theme.of(ctx).colorScheme.onError,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return confirmed == true;
 }

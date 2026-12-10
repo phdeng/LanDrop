@@ -73,6 +73,8 @@
 		<string>_landrop._tcp</string>
 		<string>_landrop._udp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>LanDrop 需要使用相机拍摄照片并直接发送到局域网设备。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>LanDrop 需要访问相册以选择要发送的图片和视频。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

@@ -32,6 +32,40 @@ class DesktopIntegration {
     } catch (_) {}
   }
 
+  /// 在系统文件管理器中定位并高亮选中目标文件（跨 macOS / Windows / Ubuntu & Linux）。
+  static Future<void> revealInFolder(String filePath) async {
+    if (filePath.isEmpty) return;
+    try {
+      final exists = File(filePath).existsSync();
+      if (Platform.isMacOS) {
+        if (exists) {
+          await Process.start('open', <String>['-R', filePath]);
+        } else {
+          await openPath(p.dirname(filePath));
+        }
+      } else if (Platform.isWindows) {
+        if (exists) {
+          await Process.start('explorer', <String>['/select,$filePath']);
+        } else {
+          await openPath(p.dirname(filePath));
+        }
+      } else if (Platform.isLinux) {
+        await Process.start('xdg-open', <String>[p.dirname(filePath)]);
+      }
+    } catch (_) {}
+  }
+
+  /// 查询主窗口当前是否处于可见状态（非托盘隐藏且非最小化）。
+  static Future<bool> isWindowVisible() async {
+    try {
+      final visible = await windowManager.isVisible();
+      final minimized = await windowManager.isMinimized();
+      return visible && !minimized;
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// 读取系统剪贴板中的图片（兼容原生位图、第三方截图工具 PNG/TIFF、及复制的图片文件）并保存为临时文件。
   static Future<String?> readClipboardImageToTemp() async {
     final dir = Directory(
@@ -139,6 +173,21 @@ function run(argv) {
         if (res.exitCode == 0 && res.stdout?.toString().trim() == 'OK') {
           return true;
         }
+      } catch (_) {}
+    }
+    if (Platform.isWindows) {
+      try {
+        final escaped = filePath.replaceAll("'", "''");
+        final res = await Process.run(
+          'powershell',
+          <String>[
+            '-NoProfile',
+            '-STA',
+            '-Command',
+            "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; \$img=[System.Drawing.Image]::FromFile('$escaped'); [System.Windows.Forms.Clipboard]::SetImage(\$img); \$img.Dispose()",
+          ],
+        );
+        if (res.exitCode == 0) return true;
       } catch (_) {}
     }
     try {
@@ -268,12 +317,16 @@ function run(argv) {
   }
 
   /// 初始化系统托盘图标与右键菜单（macOS / Windows / Linux 通用）。
+  /// 注意：Windows 原生 Win32 托盘必须使用 .ico 格式，传入 .png 会静默加载失败。
   static Future<void> initTray() async {
     try {
       final iconPath = Platform.isWindows
-          ? 'assets/app-icon.png'
+          ? 'assets/tray.ico'
           : (Platform.isMacOS ? 'assets/trayTemplate.png' : 'assets/tray.png');
       await trayManager.setIcon(iconPath, isTemplate: Platform.isMacOS);
+      if (Platform.isWindows) {
+        await trayManager.setToolTip('LanDrop');
+      }
       await updateTrayMenu(
         showLabel: '显示 LanDrop',
         screenshotLabel: '快捷截图到本机',

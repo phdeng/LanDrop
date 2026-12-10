@@ -115,9 +115,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final messages = controller.messages;
-    final allFiles = controller.fileHistory;
-    final images = allFiles.where((f) => f.isImage).toList();
-    final docs = allFiles.where((f) => !f.isImage).toList();
+    final images = controller.imageHistory;
+    final docs = controller.docHistory;
 
     final isGrid = controller.isHistoryGridMode(_currentTabKey);
     final currentIds = _currentTabAllIds(docs, images, messages);
@@ -505,53 +504,57 @@ class _HistoryScreenState extends State<HistoryScreen> {
         itemBuilder: (ctx, idx) {
           final item = items[idx];
           final file = item.filePath.isNotEmpty ? File(item.filePath) : null;
-          final exists = file != null && file.existsSync();
           final isSent = item.direction == 'sent';
           final selected = _selectedIds.contains(item.id);
 
-          return SurfaceCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            borderColor:
-                _selectionMode && selected ? AppTheme.primaryBlue : null,
-            borderWidth: _selectionMode && selected ? 2 : 1,
-            onTap: _selectionMode
-                ? () => _toggleSelected(item.id)
-                : () => _openImagePreview(ctx, item, exists),
-            onLongPress:
-                _selectionMode ? null : () => _enterSelectionMode(item.id),
-            child: Row(
-              children: <Widget>[
-                if (_selectionMode) ...<Widget>[
-                  Icon(
-                    selected
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    color: selected
-                        ? AppTheme.primaryBlue
-                        : AppTheme.mutedText(ctx),
+          return RepaintBoundary(
+            child: SurfaceCard(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              borderColor:
+                  _selectionMode && selected ? AppTheme.primaryBlue : null,
+              borderWidth: _selectionMode && selected ? 2 : 1,
+              onTap: _selectionMode
+                  ? () => _toggleSelected(item.id)
+                  : () => _openImagePreview(ctx, items, idx),
+              onLongPress:
+                  _selectionMode ? null : () => _enterSelectionMode(item.id),
+              child: Row(
+                children: <Widget>[
+                  if (_selectionMode) ...<Widget>[
+                    Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      color: selected
+                          ? AppTheme.primaryBlue
+                          : AppTheme.mutedText(ctx),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: 52,
+                      height: 52,
+                      child: file != null
+                          ? Image.file(
+                              file,
+                              fit: BoxFit.cover,
+                              cacheWidth: 160,
+                              gaplessPlayback: true,
+                              filterQuality: FilterQuality.medium,
+                              errorBuilder: (_, __, ___) => Container(
+                                color: AppTheme.borderColor(ctx),
+                                child: const Icon(Icons.broken_image_outlined),
+                              ),
+                            )
+                          : Container(
+                              color: AppTheme.borderColor(ctx),
+                              child: const Icon(Icons.broken_image_outlined),
+                            ),
+                    ),
                   ),
-                  const SizedBox(width: 10),
-                ],
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(
-                    width: 52,
-                    height: 52,
-                    child: exists
-                        ? Image.file(
-                            file,
-                            fit: BoxFit.cover,
-                            cacheWidth: 180,
-                            errorBuilder: (_, __, ___) =>
-                                const Icon(Icons.broken_image_outlined),
-                          )
-                        : Container(
-                            color: AppTheme.borderColor(ctx),
-                            child: const Icon(Icons.broken_image_outlined),
-                          ),
-                  ),
-                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -595,6 +598,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ],
               ],
             ),
+          ),
           );
         },
       );
@@ -602,6 +606,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
     return GridView.builder(
       padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
+      cacheExtent: 500,
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
         crossAxisSpacing: 10,
@@ -611,55 +616,58 @@ class _HistoryScreenState extends State<HistoryScreen> {
       itemBuilder: (ctx, idx) {
         final item = items[idx];
         final file = item.filePath.isNotEmpty ? File(item.filePath) : null;
-        final exists = file != null && file.existsSync();
         final isSent = item.direction == 'sent';
         final selected = _selectedIds.contains(item.id);
 
-        return Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: _selectionMode && selected
-                ? Border.all(color: AppTheme.primaryBlue, width: 3)
-                : null,
-            boxShadow: AppTheme.isDark(ctx)
-                ? null
-                : <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.06),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Material(
-              color: AppTheme.cardColor(ctx),
-              child: InkWell(
-                onTap: _selectionMode
-                    ? () => _toggleSelected(item.id)
-                    : () => _openImagePreview(ctx, item, exists),
-                onLongPress:
-                    _selectionMode ? null : () => _enterSelectionMode(item.id),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    if (exists)
-                      Hero(
-                        tag: 'history_img_${item.id}',
-                        child: Image.file(
-                          file,
-                          fit: BoxFit.cover,
-                          cacheWidth: 420,
-                          errorBuilder: (_, __, ___) => const Center(
-                            child: Icon(Icons.broken_image_outlined, size: 30),
-                          ),
-                        ),
-                      )
-                    else
-                      const Center(
-                        child: Icon(Icons.broken_image_outlined, size: 30),
+        return RepaintBoundary(
+          child: Container(
+            key: ValueKey<String>(item.id),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: _selectionMode && selected
+                  ? Border.all(color: AppTheme.primaryBlue, width: 3)
+                  : null,
+              boxShadow: AppTheme.isDark(ctx)
+                  ? null
+                  : <BoxShadow>[
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.06),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
                       ),
+                    ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Material(
+                color: AppTheme.cardColor(ctx),
+                child: InkWell(
+                  onTap: _selectionMode
+                      ? () => _toggleSelected(item.id)
+                      : () => _openImagePreview(ctx, items, idx),
+                  onLongPress:
+                      _selectionMode ? null : () => _enterSelectionMode(item.id),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      if (file != null)
+                        Hero(
+                          tag: 'history_img_${item.id}',
+                          child: Image.file(
+                            file,
+                            fit: BoxFit.cover,
+                            cacheWidth: 320,
+                            gaplessPlayback: true,
+                            filterQuality: FilterQuality.medium,
+                            errorBuilder: (_, __, ___) => const Center(
+                              child: Icon(Icons.broken_image_outlined, size: 30),
+                            ),
+                          ),
+                        )
+                      else
+                        const Center(
+                          child: Icon(Icons.broken_image_outlined, size: 30),
+                        ),
                     if (_selectionMode)
                       Positioned(
                         top: 6,
@@ -749,6 +757,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
             ),
           ),
+        ),
         );
       },
     );
@@ -1017,11 +1026,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return true;
   }
 
-  void _openImagePreview(
+  Future<void> _openImagePreview(
     BuildContext context,
-    FileHistoryRecord item,
-    bool exists,
-  ) {
+    List<FileHistoryRecord> items,
+    int initialIndex,
+  ) async {
+    if (initialIndex < 0 || initialIndex >= items.length) return;
+    final item = items[initialIndex];
+    final exists =
+        item.filePath.isNotEmpty && await File(item.filePath).exists();
+    if (!context.mounted) return;
     if (!exists) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1032,12 +1046,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
       );
       return;
     }
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => _ImagePreviewPage(
-          record: item,
-          onForward: () => _forwardFile(context, item),
-          onDelete: () => _confirmDeleteFiles(context, <String>{item.id}),
+          records: List<FileHistoryRecord>.from(items),
+          initialIndex: initialIndex,
+          onForward: (record) => _forwardFile(context, record),
+          onDelete: (record) => _confirmDeleteFiles(context, <String>{record.id}),
         ),
       ),
     );
@@ -1460,20 +1475,49 @@ class _DeleteFileConfirmDialogState extends State<_DeleteFileConfirmDialog> {
   }
 }
 
-/// 全屏图片预览页，支持双指缩放、拖动、一键转发、删除与分享/保存到相册。
-class _ImagePreviewPage extends StatelessWidget {
+/// 全屏图片预览页，支持左右滑动连续浏览全部历史图片、双指缩放、一键转发、删除与分享/保存到相册。
+class _ImagePreviewPage extends StatefulWidget {
   const _ImagePreviewPage({
-    required this.record,
+    required this.records,
+    required this.initialIndex,
     required this.onForward,
     required this.onDelete,
   });
 
-  final FileHistoryRecord record;
-  final Future<void> Function() onForward;
-  final Future<bool> Function() onDelete;
+  final List<FileHistoryRecord> records;
+  final int initialIndex;
+  final Future<void> Function(FileHistoryRecord record) onForward;
+  final Future<bool> Function(FileHistoryRecord record) onDelete;
+
+  @override
+  State<_ImagePreviewPage> createState() => _ImagePreviewPageState();
+}
+
+class _ImagePreviewPageState extends State<_ImagePreviewPage> {
+  late final List<FileHistoryRecord> _records;
+  late final PageController _pageController;
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _records = List<FileHistoryRecord>.from(widget.records);
+    _currentIndex = widget.initialIndex.clamp(0, _records.length - 1);
+    _pageController = PageController(initialPage: _currentIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_records.isEmpty) {
+      return const Scaffold(backgroundColor: Colors.black);
+    }
+    final record = _records[_currentIndex.clamp(0, _records.length - 1)];
     final s = context.s;
     final isSent = record.direction == 'sent';
     return Scaffold(
@@ -1491,7 +1535,7 @@ class _ImagePreviewPage extends StatelessWidget {
               style: const TextStyle(fontSize: 15, color: Colors.white),
             ),
             Text(
-              '${isSent ? s.t('发送至', '傳送至', 'To') : s.t('接收自', '接收自', 'From')} ${record.peerName} · ${formatBytes(record.size)}',
+              '${_currentIndex + 1} / ${_records.length} · ${isSent ? s.t('发送至', '傳送至', 'To') : s.t('接收自', '接收自', 'From')} ${record.peerName} · ${formatBytes(record.size)}',
               style: const TextStyle(fontSize: 12, color: Colors.white70),
             ),
           ],
@@ -1502,17 +1546,26 @@ class _ImagePreviewPage extends StatelessWidget {
             icon: const Icon(Icons.forward_to_inbox_rounded),
             onPressed: () async {
               Navigator.of(context).pop();
-              await onForward();
+              await widget.onForward(record);
             },
           ),
           IconButton(
             tooltip: s.t('删除记录', '刪除記錄', 'Delete Record'),
             icon: const Icon(Icons.delete_outline_rounded),
             onPressed: () async {
-              final deleted = await onDelete();
-              if (deleted && context.mounted) {
-                Navigator.of(context).pop();
+              final nav = Navigator.of(context);
+              final deleted = await widget.onDelete(record);
+              if (!deleted || !mounted) return;
+              if (_records.length <= 1) {
+                nav.pop();
+                return;
               }
+              setState(() {
+                _records.removeAt(_currentIndex);
+                if (_currentIndex >= _records.length) {
+                  _currentIndex = _records.length - 1;
+                }
+              });
             },
           ),
           IconButton(
@@ -1520,29 +1573,38 @@ class _ImagePreviewPage extends StatelessWidget {
             icon: const Icon(Icons.ios_share_rounded),
             onPressed: () async {
               final f = File(record.filePath);
-              if (!f.existsSync()) return;
+              if (!await f.exists()) return;
               await Share.shareXFiles(<XFile>[XFile(record.filePath)]);
             },
           ),
         ],
       ),
-      body: Center(
-        child: InteractiveViewer(
-          minScale: 0.5,
-          maxScale: 5.0,
-          child: Hero(
-            tag: 'history_img_${record.id}',
-            child: Image.file(
-              File(record.filePath),
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const Icon(
-                Icons.broken_image_outlined,
-                color: Colors.white54,
-                size: 64,
+      body: PageView.builder(
+        controller: _pageController,
+        itemCount: _records.length,
+        onPageChanged: (idx) => setState(() => _currentIndex = idx),
+        itemBuilder: (_, idx) {
+          final item = _records[idx];
+          return Center(
+            child: InteractiveViewer(
+              minScale: 0.5,
+              maxScale: 5.0,
+              child: Hero(
+                tag: 'history_img_${item.id}',
+                child: Image.file(
+                  File(item.filePath),
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.white54,
+                    size: 64,
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

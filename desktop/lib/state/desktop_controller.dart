@@ -69,9 +69,24 @@ class DesktopController extends ChangeNotifier {
   bool _autoAccept = false;
   bool _openAtLogin = false;
   bool _screenshotShortcutEnabled = true;
+  bool _autoSwitchOnIncoming = true;
+  bool _bringWindowToFrontOnIncoming = false;
+  int _inboxLastReadAtMs = 0;
   int _maxConcurrent = LanDropConstants.defaultConcurrentTransfers;
   ThemeMode _themeMode = ThemeMode.system;
   AppLanguage _language = AppLanguage.system;
+  final ValueNotifier<ThemeMode> themeModeNotifier =
+      ValueNotifier<ThemeMode>(ThemeMode.system);
+  final ValueNotifier<Locale?> localeNotifier = ValueNotifier<Locale?>(null);
+
+  List<FileHistoryRecord>? _cachedHistoryRef;
+  List<FileHistoryRecord> _cachedDocHistory = const <FileHistoryRecord>[];
+  List<FileHistoryRecord> _cachedImageHistory = const <FileHistoryRecord>[];
+  List<TextMessageRecord>? _cachedInboxMsgRef;
+  List<FileHistoryRecord>? _cachedInboxFileRef;
+  List<IncomingFeedItem> _cachedIncomingFeed = const <IncomingFeedItem>[];
+  Timer? _incomingNotifyDebounce;
+  IncomingFeedItem? _pendingIncomingItem;
   Map<String, bool> _historyGridModes = <String, bool>{
     'files': false,
     'images': true,
@@ -105,6 +120,9 @@ class DesktopController extends ChangeNotifier {
   bool get autoAccept => _autoAccept;
   bool get openAtLogin => _openAtLogin;
   bool get screenshotShortcutEnabled => _screenshotShortcutEnabled;
+  bool get autoSwitchOnIncoming => _autoSwitchOnIncoming;
+  bool get bringWindowToFrontOnIncoming => _bringWindowToFrontOnIncoming;
+  int get inboxLastReadAtMs => _inboxLastReadAtMs;
   int get maxConcurrent => _maxConcurrent;
   ThemeMode get themeMode => _themeMode;
   AppLanguage get language => _language;
@@ -143,6 +161,91 @@ class DesktopController extends ChangeNotifier {
 
   List<TextMessageRecord> get messages => _messages;
   List<FileHistoryRecord> get fileHistory => _fileHistory;
+
+  void _ensureHistoryPartitioned() {
+    if (identical(_cachedHistoryRef, _fileHistory)) return;
+    _cachedHistoryRef = _fileHistory;
+    final docs = <FileHistoryRecord>[];
+    final imgs = <FileHistoryRecord>[];
+    for (final item in _fileHistory) {
+      if (item.isImage) {
+        imgs.add(item);
+      } else {
+        docs.add(item);
+      }
+    }
+    _cachedDocHistory = List<FileHistoryRecord>.unmodifiable(docs);
+    _cachedImageHistory = List<FileHistoryRecord>.unmodifiable(imgs);
+  }
+
+  List<FileHistoryRecord> get docHistory {
+    _ensureHistoryPartitioned();
+    return _cachedDocHistory;
+  }
+
+  List<FileHistoryRecord> get imageHistory {
+    _ensureHistoryPartitioned();
+    return _cachedImageHistory;
+  }
+
+  /// 聚合入站新消息流（文本 + 图片 + 文件按时间倒序，缓存最近 120 条）。
+  List<IncomingFeedItem> get incomingFeed {
+    if (identical(_cachedInboxMsgRef, _messages) &&
+        identical(_cachedInboxFileRef, _fileHistory)) {
+      return _cachedIncomingFeed;
+    }
+    _cachedInboxMsgRef = _messages;
+    _cachedInboxFileRef = _fileHistory;
+    final items = <IncomingFeedItem>[];
+    for (final m in _messages) {
+      if (m.direction == 'received') {
+        items.add(IncomingFeedItem(
+          id: m.id,
+          type: IncomingItemType.text,
+          peerName: m.peerName,
+          timestampMs: m.timestampMs,
+          text: m.text,
+        ));
+      }
+    }
+    for (final f in _fileHistory) {
+      if (f.direction == 'received') {
+        items.add(IncomingFeedItem(
+          id: f.id,
+          type: f.isImage ? IncomingItemType.image : IncomingItemType.file,
+          peerName: f.peerName,
+          timestampMs: f.timestampMs,
+          fileName: f.fileName,
+          filePath: f.filePath,
+          size: f.size,
+        ));
+      }
+    }
+    items.sort((a, b) => b.timestampMs.compareTo(a.timestampMs));
+    _cachedIncomingFeed = List<IncomingFeedItem>.unmodifiable(
+      items.length > 120 ? items.sublist(0, 120) : items,
+    );
+    return _cachedIncomingFeed;
+  }
+
+  int get unreadInboxCount {
+    var count = 0;
+    for (final item in incomingFeed) {
+      if (item.timestampMs > _inboxLastReadAtMs) {
+        count++;
+      } else {
+        break;
+      }
+    }
+    return count;
+  }
+
+  bool isIncomingUnread(IncomingFeedItem item) =>
+      item.timestampMs > _inboxLastReadAtMs;
+
+  void Function(String message)? onToast;
+  void Function(String imagePath)? onScreenshotCaptured;
+  void Function(IncomingFeedItem latest)? onIncomingContentArrived;
   List<ActiveTransfer> get transfers => _transfers.values.toList();
   int get activeTransferCount =>
       _transfers.values.where((t) => t.isActive).length;
@@ -152,21 +255,31 @@ class DesktopController extends ChangeNotifier {
   PendingOfferRequest? get currentPendingOffer =>
       _pendingOffers.isNotEmpty ? _pendingOffers.first : null;
 
-  void Function(String message)? onToast;
-  void Function(String imagePath)? onScreenshotCaptured;
-
   Future<void> init() async {
     if (_initialized) return;
     await _storage.init();
     _autoAccept = _storage.getAutoAccept();
     _openAtLogin = _storage.getOpenAtLogin();
     _screenshotShortcutEnabled = _storage.getScreenshotShortcutEnabled();
+    _autoSwitchOnIncoming = _storage.getAutoSwitchOnIncoming();
+    _bringWindowToFrontOnIncoming = _storage.getBringWindowToFrontOnIncoming();
+    _inboxLastReadAtMs = _storage.getInboxLastReadAtMs();
     _maxConcurrent = _storage.getMaxConcurrent();
     _themeMode = _parseThemeMode(_storage.getThemeMode());
     _language = AppLanguage.fromStorage(_storage.getLanguage());
+    themeModeNotifier.value = _themeMode;
+    localeNotifier.value = _language.locale;
     _historyGridModes = _storage.getHistoryGridModes();
     _messages = _storage.loadMessages();
     _fileHistory = _storage.loadFileHistory();
+    // 首次启用新消息页时将历史旧记录标记为已读，仅突出展示之后新到达的内容。
+    if (_inboxLastReadAtMs == 0) {
+      final latestTs = incomingFeed.isNotEmpty
+          ? incomingFeed.first.timestampMs
+          : DateTime.now().millisecondsSinceEpoch;
+      _inboxLastReadAtMs = latestTs;
+      await _storage.setInboxLastReadAtMs(latestTs);
+    }
     _localIps = await listLocalLanIpv4s();
 
     _ldxServer = LdxServer(
@@ -244,6 +357,9 @@ class DesktopController extends ChangeNotifier {
   @override
   void dispose() {
     _scanTimer?.cancel();
+    _incomingNotifyDebounce?.cancel();
+    themeModeNotifier.dispose();
+    localeNotifier.dispose();
     unawaited(_discovery.stop());
     unawaited(_httpServer.stop());
     unawaited(_ldxServer.stop());
@@ -282,6 +398,46 @@ class DesktopController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setAutoSwitchOnIncoming(bool value) async {
+    if (_autoSwitchOnIncoming == value) return;
+    _autoSwitchOnIncoming = value;
+    await _storage.setAutoSwitchOnIncoming(value);
+    notifyListeners();
+  }
+
+  Future<void> setBringWindowToFrontOnIncoming(bool value) async {
+    if (_bringWindowToFrontOnIncoming == value) return;
+    _bringWindowToFrontOnIncoming = value;
+    await _storage.setBringWindowToFrontOnIncoming(value);
+    notifyListeners();
+  }
+
+  Future<void> markAllInboxRead() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final latestTs = incomingFeed.isNotEmpty
+        ? incomingFeed.first.timestampMs
+        : now;
+    final nextTs = latestTs > now ? latestTs : now;
+    if (_inboxLastReadAtMs >= nextTs && unreadInboxCount == 0) return;
+    _inboxLastReadAtMs = nextTs;
+    _unreadMessages = 0;
+    _unreadFiles = 0;
+    await _storage.setInboxLastReadAtMs(nextTs);
+    notifyListeners();
+  }
+
+  void _scheduleIncomingArrival(IncomingFeedItem item) {
+    _pendingIncomingItem = item;
+    _incomingNotifyDebounce?.cancel();
+    _incomingNotifyDebounce = Timer(const Duration(milliseconds: 280), () {
+      final latest = _pendingIncomingItem;
+      _pendingIncomingItem = null;
+      if (latest != null) {
+        onIncomingContentArrived?.call(latest);
+      }
+    });
+  }
+
   Future<void> setOpenAtLogin(bool value) async {
     _openAtLogin = value;
     await _storage.setOpenAtLogin(value);
@@ -306,7 +462,9 @@ class DesktopController extends ChangeNotifier {
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
+    if (_themeMode == mode) return;
     _themeMode = mode;
+    themeModeNotifier.value = mode;
     final raw = switch (mode) {
       ThemeMode.light => 'light',
       ThemeMode.dark => 'dark',
@@ -319,6 +477,7 @@ class DesktopController extends ChangeNotifier {
   Future<void> setLanguage(AppLanguage lang) async {
     if (_language == lang) return;
     _language = lang;
+    localeNotifier.value = lang.locale;
     await _storage.setLanguage(lang.storageKey);
     await _syncTrayMenuLanguage();
     notifyListeners();
@@ -909,13 +1068,13 @@ class DesktopController extends ChangeNotifier {
     unawaited(_storage.addMessage(record).then((updated) {
       _messages = updated;
       notifyListeners();
-      onToast?.call(
-        strings.t(
-          '收到来自 $senderName 的文本消息',
-          '收到來自 $senderName 的文字訊息',
-          'New text message from $senderName',
-        ),
-      );
+      _scheduleIncomingArrival(IncomingFeedItem(
+        id: record.id,
+        type: IncomingItemType.text,
+        peerName: record.peerName,
+        timestampMs: record.timestampMs,
+        text: record.text,
+      ));
     }));
   }
 
@@ -951,19 +1110,27 @@ class DesktopController extends ChangeNotifier {
     final peerName = _incomingPeerNames[transferId] ??
         strings.t('局域网设备', '區域網路裝置', 'LAN Device');
     _unreadFiles++;
-    unawaited(_storage
-        .addFileHistory(FileHistoryRecord(
-          id: _uuid.v4(),
-          direction: 'received',
-          peerName: peerName,
-          fileName: p.basename(savedPath),
-          filePath: savedPath,
-          size: size,
-          timestampMs: DateTime.now().millisecondsSinceEpoch,
-        ))
-        .then((updated) {
+    final record = FileHistoryRecord(
+      id: _uuid.v4(),
+      direction: 'received',
+      peerName: peerName,
+      fileName: p.basename(savedPath),
+      filePath: savedPath,
+      size: size,
+      timestampMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    unawaited(_storage.addFileHistory(record).then((updated) {
       _fileHistory = updated;
       notifyListeners();
+      _scheduleIncomingArrival(IncomingFeedItem(
+        id: record.id,
+        type: record.isImage ? IncomingItemType.image : IncomingItemType.file,
+        peerName: record.peerName,
+        timestampMs: record.timestampMs,
+        fileName: record.fileName,
+        filePath: record.filePath,
+        size: record.size,
+      ));
     }));
   }
 

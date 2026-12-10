@@ -2,7 +2,7 @@
 ; 通过 scripts/package_windows.ps1 传入 MyAppVersion / MySourceDir / MyOutputDir / MyIconPath
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.0"
+  #define MyAppVersion "2.0.1"
 #endif
 #ifndef MySourceDir
   #define MySourceDir "..\desktop\build\windows\x64\runner\Release"

@@ -111,6 +111,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 LiquidSegmentedControl(
+                  accentActive: true,
                   labels: <String>[s.followSystem, s.themeLight, s.themeDark],
                   selectedIndex: switch (controller.themeMode) {
                     ThemeMode.system => 0,
@@ -166,6 +167,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 LiquidSegmentedControl(
+                  accentActive: true,
                   labels: <String>[s.followSystem, '简体', '繁體', 'EN'],
                   selectedIndex: switch (controller.language) {
                     AppLanguage.system => 0,
@@ -188,49 +190,101 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 20),
           _buildGroupHeader(context, s.t('传输与接收', '傳輸與接收', 'Transfers & Receiving')),
           SurfaceCard(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: <Widget>[
-                  const _IconBadge(
-                    icon: Icons.bolt_rounded,
-                    color: AppTheme.emerald,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          s.t('自动接收文件与图片', '自動接收檔案與圖片', 'Auto-Accept Files & Images'),
-                          style: const TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w600,
-                          ),
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    children: <Widget>[
+                      const _IconBadge(
+                        icon: Icons.bolt_rounded,
+                        color: AppTheme.emerald,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              s.t('自动接收文件与图片', '自動接收檔案與圖片', 'Auto-Accept Files & Images'),
+                              style: const TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              s.t(
+                                '开启后收到局域网文件直接落盘，无需弹窗确认',
+                                '開啟後收到區域網路檔案直接儲存，無需彈窗確認',
+                                'Save incoming LAN files directly without confirmation',
+                              ),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppTheme.mutedText(context),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          s.t(
-                            '开启后收到局域网文件直接落盘，无需弹窗确认',
-                            '開啟後收到區域網路檔案直接儲存，無需彈窗確認',
-                            'Save incoming LAN files directly without confirmation',
-                          ),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppTheme.mutedText(context),
-                          ),
+                      ),
+                      const SizedBox(width: 8),
+                      Switch.adaptive(
+                        value: controller.autoAccept,
+                        activeTrackColor: AppTheme.primaryBlue,
+                        onChanged: (value) => controller.setAutoAccept(value),
+                      ),
+                    ],
+                  ),
+                ),
+                _buildDivider(context),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    children: <Widget>[
+                      const _IconBadge(
+                        icon: Icons.inbox_rounded,
+                        color: AppTheme.primaryBlue,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              s.t('收到新消息自动跳转', '收到新訊息自動跳轉', 'Auto-Switch on New Message'),
+                              style: const TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              s.t(
+                                '收到文本、图片或文件后自动切换到「新消息」页展示',
+                                '收到文字、圖片或檔案後自動切換到「新訊息」頁顯示',
+                                'Open Inbox automatically when new content arrives',
+                              ),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppTheme.mutedText(context),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      Switch.adaptive(
+                        value: controller.autoSwitchOnIncoming,
+                        activeTrackColor: AppTheme.primaryBlue,
+                        onChanged: (value) =>
+                            controller.setAutoSwitchOnIncoming(value),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Switch.adaptive(
-                    value: controller.autoAccept,
-                    activeTrackColor: AppTheme.primaryBlue,
-                    onChanged: (value) => controller.setAutoAccept(value),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 20),

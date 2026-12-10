@@ -1,7 +1,7 @@
 name: landrop_desktop
 description: LanDrop macOS / Windows / Linux 局域网文件传输桌面端（Flutter 重构版，1:1 兼容 lan-drop/1 与 ldx/1 协议）
 publish_to: 'none'
-version: 2.0.0+1
+version: 2.0.1+2
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -36,3 +36,4 @@ flutter:
     - assets/app-icon.png
     - assets/tray.png
     - assets/trayTemplate.png
+    - assets/tray.ico

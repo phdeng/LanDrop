@@ -53,25 +53,24 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.controller,
-      builder: (_, __) {
-        final c = widget.controller;
-        final s = context.s;
-        final shortcutHint =
-            Platform.isMacOS ? 'Cmd + Shift + X' : 'Ctrl + Shift + X';
+    final c = widget.controller;
+    final s = context.s;
+    final shortcutHint =
+        Platform.isMacOS ? 'Cmd + Shift + X' : 'Ctrl + Shift + X';
 
-        return ColoredBox(
-          color: AppTheme.isDark(context)
-              ? AppTheme.darkCanvas
-              : const Color(0xFFF6F6F8),
-          child: Align(
-            alignment: Alignment.topCenter,
+    return ColoredBox(
+      color: AppTheme.isDark(context)
+          ? AppTheme.darkCanvas
+          : const Color(0xFFF6F6F8),
+      child: SizedBox.expand(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
+          child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 580),
-              child: ListView(
-              padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
-              children: <Widget>[
+              constraints: const BoxConstraints(maxWidth: 524),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
                 _SectionHeader(s.t('通用与身份', '一般與身份', 'General & Identity')),
                 _SettingsGroup(
                   children: <Widget>[
@@ -172,6 +171,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                           ),
                           Expanded(
                             child: LiquidSegmentedControl(
+                              accentActive: true,
                               labels: <String>[
                                 s.followSystem,
                                 s.themeLight,
@@ -214,6 +214,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                           ),
                           Expanded(
                             child: LiquidSegmentedControl(
+                              accentActive: true,
                               labels: <String>[
                                 s.followSystem,
                                 '简体中文',
@@ -350,6 +351,28 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                       onChanged: c.setAutoAccept,
                     ),
                     _GroupDivider(),
+                    _SwitchRow(
+                      title: s.t('收到新消息自动跳转', '收到新訊息自動跳轉', 'Auto-Switch on New Message'),
+                      subtitle: s.t(
+                        '收到文本、图片或文件时自动切换到「新消息」页面展示',
+                        '收到文字、圖片或檔案時自動切換到「新訊息」頁面顯示',
+                        'Automatically open the Inbox view when new content arrives',
+                      ),
+                      value: c.autoSwitchOnIncoming,
+                      onChanged: c.setAutoSwitchOnIncoming,
+                    ),
+                    _GroupDivider(),
+                    _SwitchRow(
+                      title: s.t('后台收到消息时唤起窗口', '背景收到訊息時喚起視窗', 'Bring Window to Front on Incoming'),
+                      subtitle: s.t(
+                        '最小化或隐藏到托盘时收到新消息自动弹出主窗口',
+                        '最小化或隱藏到系統列時收到新訊息自動彈出主視窗',
+                        'Restore and focus window when minimized to tray',
+                      ),
+                      value: c.bringWindowToFrontOnIncoming,
+                      onChanged: c.setBringWindowToFrontOnIncoming,
+                    ),
+                    _GroupDivider(),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
                       child: Column(
@@ -447,10 +470,10 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                 ),
               ],
             ),
-            ),
           ),
-        );
-      },
+        ),
+      ),
+      ),
     );
   }
 }
@@ -556,12 +579,74 @@ class _SwitchRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Switch.adaptive(
+          _DesktopToggleSwitch(
             value: value,
-            activeTrackColor: AppTheme.accent(context),
             onChanged: onChanged,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// macOS Sequoia 原生比例精致桌面开关（36×20，与 28px 小按钮视觉高度完美对齐）。
+class _DesktopToggleSwitch extends StatelessWidget {
+  const _DesktopToggleSwitch({
+    required this.value,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final trackColor = value
+        ? AppTheme.accent(context)
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.16)
+            : Colors.black.withValues(alpha: 0.14));
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOutCubic,
+            width: 36,
+            height: 20,
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: trackColor,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: AnimatedAlign(
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOutCubic,
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.18),
+                      blurRadius: 2.5,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
